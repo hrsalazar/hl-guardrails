@@ -134,18 +134,20 @@ def test_polling_updates_the_forming_candle_and_stops_when_the_tab_closes(page, 
     assert len(hl.requests) == n                                    # nothing streams in the background
 
 
-def _draw(page, mode, *points):
+def _draw(page, mode, *fracs):
+    """Pick the tool, then tap points given as fractions of the chart pane, measured after the pick (picking a
+    tool can scroll the page, which would leave coordinates measured earlier pointing off the chart)."""
     page.locator(f"#chtools [data-mode='{mode}']").click()
-    for x, y in points:
-        page.mouse.click(x, y)
+    x, y, w, h = pane_box(page)
+    for fx, fy in fracs:
+        page.mouse.click(x + w * fx, y + h * fy)
 
 
 def test_horizontal_trend_and_fib_drawings_are_placed_selected_and_deleted(page, base_url, hl):
     open_chart(page, base_url)
-    x, y, w, h = pane_box(page)
-    _draw(page, "h", (x + w * 0.5, y + h * 0.3))
-    _draw(page, "trend", (x + w * 0.3, y + h * 0.7), (x + w * 0.6, y + h * 0.4))
-    _draw(page, "fib", (x + w * 0.4, y + h * 0.8), (x + w * 0.7, y + h * 0.2))
+    _draw(page, "h", (0.5, 0.3))
+    _draw(page, "trend", (0.3, 0.7), (0.6, 0.4))
+    _draw(page, "fib", (0.4, 0.8), (0.7, 0.2))
     d = page.evaluate("drawings()")
     assert [z["type"] for z in d] == ["h", "trend", "fib"]
     assert page.evaluate("CH.hlines.size") == 1
@@ -155,6 +157,7 @@ def test_horizontal_trend_and_fib_drawings_are_placed_selected_and_deleted(page,
     assert math.isclose(lv[0], b) and math.isclose(lv[-1], a) and math.isclose(lv[4], b + (a - b) * 0.618)
     # select the fib by tapping its 50% line, then delete it
     expect(page.locator("#chtools [data-mode='cursor']")).to_have_attribute("aria-pressed", "true")
+    x, y, w, h = pane_box(page)
     y50 = page.evaluate("d=>pToY(fibPrice(d,.5))", fib)
     page.mouse.click(x + w * 0.55, y + y50)
     assert page.evaluate("CH.sel") == fib["id"]
@@ -167,9 +170,8 @@ def test_horizontal_trend_and_fib_drawings_are_placed_selected_and_deleted(page,
 
 def test_drawings_survive_a_reload_and_a_timeframe_switch_and_stay_per_coin(page, base_url, hl):
     open_chart(page, base_url)
-    x, y, w, h = pane_box(page)
-    _draw(page, "h", (x + w * 0.5, y + h * 0.5))
-    _draw(page, "trend", (x + w * 0.2, y + h * 0.6), (x + w * 0.5, y + h * 0.3))
+    _draw(page, "h", (0.5, 0.5))
+    _draw(page, "trend", (0.2, 0.6), (0.5, 0.3))
     page.reload()
     expect(page.locator("#chtrig")).to_be_visible()
     assert len(page.evaluate("drawings()")) == 2 and page.evaluate("CH.hlines.size") == 1
@@ -193,9 +195,8 @@ def test_drawing_by_touch_at_phone_size(browser, base_url):
     expect(page.locator("#now h2")).not_to_be_empty()
     page.locator('.tab[data-tab="chart"]').tap()
     expect(page.locator("#chtrig")).to_be_visible()
-    page.locator("#chart").scroll_into_view_if_needed()
-    x, y, w, h = pane_box(page)
     page.locator("#chtools [data-mode='trend']").tap()
+    x, y, w, h = pane_box(page)                                     # measured after the pick (it can scroll)
     page.touchscreen.tap(x + w * 0.3, y + h * 0.7)
     page.touchscreen.tap(x + w * 0.6, y + h * 0.4)
     assert [z["type"] for z in page.evaluate("drawings()")] == ["trend"]
@@ -226,3 +227,79 @@ def test_15m_and_weekly_views_load_and_say_the_levels_are_reference_only(page, b
         assert ("SOL", tf) in hl.requests
         bars = page.evaluate("CH.bars.slice(-3).map(b=>b.t)")
         assert bars[1] - bars[0] == STEP[tf]                        # spacing matches the interval
+
+
+# ---------------------------------------------------------------------- drag and drop, add and remove
+def _drag(page, x0, y0, x1, y1):
+    page.mouse.move(x0, y0)
+    page.mouse.down()
+    for k in range(1, 6):
+        page.mouse.move(x0 + (x1 - x0) * k / 5, y0 + (y1 - y0) * k / 5)
+    page.mouse.up()
+    page.wait_for_timeout(50)
+
+
+def test_a_drawing_moves_whole_by_dragging_its_line_and_reshapes_by_its_end_point(page, base_url, hl):
+    open_chart(page, base_url)
+    _draw(page, "trend", (0.2, 0.7), (0.6, 0.3))
+    page.evaluate("CH.sel=null;drawRestore()")                      # no select-first needed
+    before = page.evaluate("drawings()[0].p")
+    x, y, w, h = pane_box(page)
+    _drag(page, x + w * 0.4, y + h * 0.5, x + w * 0.4 + 60, y + h * 0.5 - 40)   # grab the middle of the line
+    after = page.evaluate("drawings()[0].p")
+    dt = [a["t"] - b["t"] for a, b in zip(after, before)]
+    dv = [a["v"] - b["v"] for a, b in zip(after, before)]
+    assert dt[0] > 0 and math.isclose(dt[0], dt[1], rel_tol=1e-6) and dv[0] > 0 and math.isclose(dv[0], dv[1], rel_tol=1e-6)
+    assert page.evaluate("CH.sel") == page.evaluate("drawings()[0].id")
+    p0 = page.evaluate("[tToX(drawings()[0].p[0].t), pToY(drawings()[0].p[0].v)]")
+    _drag(page, x + p0[0], y + p0[1], x + p0[0] - 50, y + p0[1] + 30)          # now its first end point only
+    end = page.evaluate("drawings()[0].p")
+    assert end[1] == after[1] and end[0]["t"] < after[0]["t"] and end[0]["v"] < after[0]["v"]
+
+
+def test_a_drawing_is_removed_by_its_x_or_by_dragging_it_off_the_chart(page, base_url, hl):
+    open_chart(page, base_url)
+    _draw(page, "h", (0.5, 0.5))
+    _draw(page, "trend", (0.2, 0.7), (0.6, 0.3))
+    expect(page.locator("#chdel")).to_be_visible()                  # the trend line was just placed and selected
+    page.locator("#chdel").click()
+    assert [d["type"] for d in page.evaluate("drawings()")] == ["h"]
+    x, y, w, h = pane_box(page)
+    hy = page.evaluate("pToY(drawings()[0].p[0].v)")
+    _drag(page, x + w * 0.5, y + hy, x + w * 0.5, y - 120)          # well above the chart
+    assert page.evaluate("drawings()") == [] and page.evaluate("CH.hlines.size") == 0
+
+
+def test_rays_rectangles_and_vertical_lines_can_be_added_from_edit_tools(page, base_url, hl):
+    open_chart(page, base_url)
+    tools = page.locator("#chtools")
+    expect(tools.locator("[data-mode='ray']")).to_have_count(0)     # not on the default toolbar
+    tools.get_by_role("button", name="Edit tools").click()
+    for name in ("+ Ray", "+ Rectangle", "+ V-line"):
+        tools.get_by_role("button", name=name).click()
+    tools.get_by_role("button", name="Done").click()
+    _draw(page, "ray", (0.2, 0.7), (0.4, 0.5))
+    _draw(page, "rect", (0.5, 0.6), (0.7, 0.4))
+    _draw(page, "vline", (0.3, 0.5))
+    assert [d["type"] for d in page.evaluate("drawings()")] == ["ray", "rect", "vline"]
+    x, y, w, h = pane_box(page)
+    page.evaluate("CH.sel=null;drawRestore()")
+    page.mouse.click(x + w * 0.6, y + h * 0.5)                      # inside the rectangle
+    assert page.evaluate("CH.sel") == page.evaluate("drawings()[1].id")
+
+
+def test_the_toolbar_can_be_reordered_and_tools_removed_and_it_is_remembered(page, base_url, hl):
+    open_chart(page, base_url)
+    tools = page.locator("#chtools")
+    tools.get_by_role("button", name="Edit tools").click()
+    tools.locator("[data-remove='fib']").click()                    # take Fib off
+    trend, hline = tools.locator("[data-tool='trend']"), tools.locator("[data-tool='h']")
+    tb, hb = trend.bounding_box(), hline.bounding_box()
+    _drag(page, tb["x"] + tb["width"] / 2, tb["y"] + tb["height"] / 2, hb["x"] + 4, hb["y"] + hb["height"] / 2)
+    tools.get_by_role("button", name="Done").click()
+    order = page.evaluate("[...document.querySelectorAll('#chtools button[data-tool]')].map(b=>b.dataset.tool)")
+    assert order == ["cursor", "trend", "h"]
+    page.reload()
+    expect(page.locator("#chtrig")).to_be_visible()
+    assert page.evaluate("[...document.querySelectorAll('#chtools button[data-tool]')].map(b=>b.dataset.tool)") == order
+    expect(page.locator("#chtools [data-tool='cursor'] .x")).to_have_count(0)   # Cursor can't be removed

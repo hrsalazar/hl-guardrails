@@ -395,6 +395,18 @@ button.tfhead:active{transform:none}
 .chtools button{padding:5px 11px;font-size:12.5px}
 .chtools button[aria-pressed="true"]{background:var(--blue);border-color:var(--blue);color:#fff}
 .chtools button:disabled{opacity:.45;cursor:default}
+.chtools.editing{padding:6px;border:1px dashed var(--line-2);border-radius:12px}
+.chtools button.movable{cursor:grab;touch-action:none;display:inline-flex;align-items:center;gap:6px}
+.chtools button.movable.dragging{opacity:.6;cursor:grabbing}
+.chtools .grip{color:var(--muted);font-size:11px}
+.chtools .x{margin-left:2px;padding:0 5px;border-radius:999px;color:var(--muted);font-weight:700}
+.chtools .x:hover{background:var(--red-wash);color:var(--neg)}
+.chtools .addtool{border-style:dashed;color:var(--text-2)}
+#chdel{position:absolute;z-index:5;width:24px;height:24px;padding:0;border-radius:999px;font-size:15px;line-height:1;
+  display:flex;align-items:center;justify-content:center;background:var(--surface);border:1px solid var(--line-2);color:var(--neg);
+  box-shadow:0 2px 8px rgba(0,0,0,.25)}
+#chdel[hidden]{display:none}
+@media (pointer:coarse){#chdel{width:32px;height:32px}}
 #chhint{font-size:12px;color:var(--muted);margin:0 0 6px;min-height:1.2em}
 #chart{position:relative;height:min(62vh,520px);min-height:300px}
 .chlegend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12.5px;color:var(--text-2);margin-top:8px}
@@ -571,12 +583,9 @@ button{transition:background-color .15s,border-color .15s,color .15s,transform .
     <section class="card" id="chartcard"><h3 data-ic="bars">Chart <span class="badge" id="chlive"></span></h3>
       <div class="chtop"><div class="coins" id="chcoins" aria-label="Coin"></div>
         <div class="seg" id="chtf" aria-label="Timeframe"><button data-tf="15m">15m</button><button data-tf="1h">1h</button><button data-tf="4h">4h</button><button data-tf="1d">1d</button><button data-tf="1w">1w</button></div></div>
-      <div class="chtools" id="chtools" role="toolbar" aria-label="Drawing tools">
-        <button data-mode="cursor" aria-pressed="true">Cursor</button><button data-mode="h" aria-pressed="false">H-line</button>
-        <button data-mode="trend" aria-pressed="false">Trend line</button><button data-mode="fib" aria-pressed="false">Fib</button>
-        <button data-act="delete" disabled>Delete</button><button data-act="clear" disabled>Clear all</button></div>
+      <div class="chtools" id="chtools" role="toolbar" aria-label="Drawing tools"></div>
       <p id="chhint"></p>
-      <div id="chart"></div>
+      <div id="chart"><button id="chdel" hidden aria-label="Remove this drawing" title="Remove this drawing">×</button></div>
       <div class="chlegend" id="chlegend"></div>
       <p class="desc" style="margin-top:10px">Live Hyperliquid candles. Blue: EMA20; violet: EMA50; dashed amber steps: the 20-bar high a close has to beat, the breakout trigger as the scanner computes it on closed bars. The forming candle doesn't move the levels until it closes. Your drawings stay on this device. Charts by <a href="https://www.tradingview.com/" target="_blank" rel="noopener noreferrer">TradingView</a> Lightweight Charts™ (Apache-2.0).</p>
     </section>
@@ -2252,7 +2261,7 @@ function chartInit(el){
   // taps come from pointer events: one path for mouse and touch, and a press that moved more than a few
   // pixels is the chart being panned, never a drawing point.
   let down=null;
-  el.addEventListener('pointerdown',e=>{down={x:e.clientX,y:e.clientY,t:Date.now()}},true);
+  el.addEventListener('pointerdown',e=>{down=e.target.closest('#chdel')?null:{x:e.clientX,y:e.clientY,t:Date.now()}},true);   // the x isn't a chart tap
   el.addEventListener('pointerup',e=>{const d0=down;down=null;
     if(!d0||CH.drag||Math.hypot(e.clientX-d0.x,e.clientY-d0.y)>8||Date.now()-d0.t>700)return;
     const r=el.getBoundingClientRect();chartClick({point:{x:e.clientX-r.left,y:e.clientY-r.top}})},true);
@@ -2352,14 +2361,21 @@ document.addEventListener('visibilitychange',()=>{
   if(!CH.chart||$('#pane-chart').hidden)return;
   if(document.visibilityState==='hidden')chartStop();else chartLoad()});   // reload: the bars missed while away
 
-// ---- Drawing tools on the chart: horizontal lines, trend lines, Fibonacci retracements -----------------
+// ---- Drawing tools on the chart ---------------------------------------------------------------------
 // Lightweight Charts has no drawing UI, so these are a series primitive (its plugin API). Anchors are
-// (UTC seconds, price), so a line drawn on 1d sits at the same prices on 4h and 1h. Kept per coin on this
-// device only (kv 'hlgDraw'), never in the published state.
+// (UTC seconds, price), so a line drawn on 1d sits at the same prices on every timeframe. Kept per coin on
+// this device only (kv 'hlgDraw'), never in the published state. Any drawing can be grabbed and moved in
+// one drag (its end points too), removed with the x beside it or by dragging it off the chart; the toolbar
+// itself can be reordered, and tools added or removed (kv 'hlgTools').
 const FIB=[0,.236,.382,.5,.618,.786,1];
+// pts: the taps a tool needs. fixed: always on the toolbar.
+const TOOLS={cursor:{label:'Cursor',pts:0,fixed:true},h:{label:'H-line',pts:1},trend:{label:'Trend line',pts:2},
+  ray:{label:'Ray',pts:2},fib:{label:'Fib',pts:2},rect:{label:'Rectangle',pts:2},vline:{label:'V-line',pts:1}};
+const TOOLS_DEFAULT=['cursor','h','trend','fib'];
 const drawStore=()=>kv('hlgDraw')||{};
 const drawings=()=>drawStore()[CH.coin]||[];
 function drawSave(list){const s=drawStore();if(list.length)s[CH.coin]=list;else delete s[CH.coin];kv('hlgDraw',s);drawRestore()}
+function drawRemove(id){if(CH.sel===id)CH.sel=null;drawSave(drawings().filter(d=>d.id!==id))}
 const coarse=()=>matchMedia('(pointer:coarse)').matches;
 // time <-> x through the bar index, interpolated, so anchors work across timeframes and past the last bar
 function tToX(t){
@@ -2373,103 +2389,195 @@ function xToT(x){
   const i=Math.floor(li);return B[i].t/1000+(li-i)*(B[i+1].t-B[i].t)/1000}
 const pToY=v=>CH.candles.priceToCoordinate(v),yToP=y=>CH.candles.coordinateToPrice(y);
 const fibPrice=(d,r)=>d.p[1].v+(d.p[0].v-d.p[1].v)*r;      // 0 at the second point, 1 at the first (as TradingView)
+const paneW=()=>CH.chart.timeScale().width();
+// a ray runs from its first point through the second to the pane's edge
+function rayEnd([x1,y1],[x2,y2]){const W=paneW();if(x2===x1)return [x2,y2];const k=(y2-y1)/(x2-x1),xe=x2>x1?W:0;return [xe,y1+k*(xe-x1)]}
+const xyOf=d=>d.p.map(a=>[d.type==='h'?null:tToX(a.t),d.type==='vline'?null:pToY(a.v)]);
 class DrawPrim{
   attached({requestUpdate}){this.req=requestUpdate}
   detached(){this.req=null}
   updateAllViews(){}
   update(){this.req&&this.req()}
-  paneViews(){return [{zOrder:()=> 'top',renderer:()=>({draw:t=>t.useMediaCoordinateSpace(({context})=>drawAll(context))})}]}}
-function drawAll(ctx){
+  paneViews(){return [{zOrder:()=> 'top',renderer:()=>({draw:t=>t.useMediaCoordinateSpace(({context,mediaSize})=>drawAll(context,mediaSize))})}]}}
+function drawAll(ctx,size){
   if(!CH.bars.length)return;
-  const blue=cssv('--blue'),amb=cssv('--amber'),txt=cssv('--text-2'),prec=sig(CH.bars[CH.bars.length-1].c);
+  const blue=cssv('--blue'),amb=cssv('--amber'),txt=cssv('--text-2'),red=cssv('--red'),prec=sig(CH.bars[CH.bars.length-1].c);
   ctx.save();ctx.lineCap='round';ctx.font='11px system-ui,sans-serif';
   for(const d of drawings()){
-    const s=d.id===CH.sel,xy=d.p.map(a=>[tToX(a.t),pToY(a.v)]);
+    if(d.type==='h')continue;                                   // price lines, drawn by the library
+    const s=d.id===CH.sel,doomed=CH.drag&&CH.drag.id===d.id&&CH.drag.off,col=doomed?red:blue,xy=xyOf(d);
+    ctx.globalAlpha=doomed?.5:1;ctx.setLineDash([]);
+    if(d.type==='vline'){const x=xy[0][0];if(x==null)continue;
+      ctx.strokeStyle=col;ctx.lineWidth=s?3:1.5;ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,size.height);ctx.stroke();
+      ctx.fillStyle=col;ctx.fillText(new Date(d.p[0].t*1000).toLocaleDateString([], {day:'numeric',month:'short'}),x+4,12);continue}
     if(xy.some(([x,y])=>x==null||y==null))continue;
-    if(d.type==='trend'){
-      ctx.strokeStyle=blue;ctx.lineWidth=s?3:2;ctx.setLineDash([]);
-      ctx.beginPath();ctx.moveTo(...xy[0]);ctx.lineTo(...xy[1]);ctx.stroke();
+    if(d.type==='trend'||d.type==='ray'){
+      ctx.strokeStyle=col;ctx.lineWidth=s?3:2;ctx.beginPath();ctx.moveTo(...xy[0]);ctx.lineTo(...xy[1]);ctx.stroke();
+      if(d.type==='ray'){ctx.setLineDash([6,4]);ctx.beginPath();ctx.moveTo(...xy[1]);ctx.lineTo(...rayEnd(xy[0],xy[1]));ctx.stroke()}
+    }else if(d.type==='rect'){
+      const x0=Math.min(xy[0][0],xy[1][0]),y0=Math.min(xy[0][1],xy[1][1]),w=Math.abs(xy[1][0]-xy[0][0]),h=Math.abs(xy[1][1]-xy[0][1]);
+      ctx.fillStyle=doomed?'rgba(230,103,103,.12)':'rgba(57,135,229,.12)';ctx.fillRect(x0,y0,w,h);
+      ctx.strokeStyle=col;ctx.lineWidth=s?2.5:1.5;ctx.strokeRect(x0,y0,w,h);
+      ctx.fillStyle=col;ctx.fillText(`${fmt(Math.max(d.p[0].v,d.p[1].v),prec)} – ${fmt(Math.min(d.p[0].v,d.p[1].v),prec)}`,x0+4,y0-4);
     }else if(d.type==='fib'){
       const x0=Math.min(xy[0][0],xy[1][0]),x1=Math.max(xy[0][0],xy[1][0],x0+40);
       const y5=pToY(fibPrice(d,.5)),y6=pToY(fibPrice(d,.618));
       if(y5!=null&&y6!=null){ctx.fillStyle='rgba(240,180,74,.10)';ctx.fillRect(x0,Math.min(y5,y6),x1-x0,Math.abs(y6-y5))}
       for(const r of FIB){const v=fibPrice(d,r),y=pToY(v);if(y==null)continue;
-        ctx.strokeStyle=r===.618?amb:txt;ctx.lineWidth=(r===.618?2:1)+(s?1:0);ctx.setLineDash(r===0||r===1?[]:[4,3]);
+        ctx.strokeStyle=doomed?red:r===.618?amb:txt;ctx.lineWidth=(r===.618?2:1)+(s?1:0);ctx.setLineDash(r===0||r===1?[]:[4,3]);
         ctx.beginPath();ctx.moveTo(x0,y);ctx.lineTo(x1,y);ctx.stroke();
         ctx.fillStyle=r===.618?amb:txt;ctx.fillText(`${(r*100).toFixed(1)}%  ${fmt(v,prec)}`,x0+3,y-3)}
       ctx.strokeStyle=txt;ctx.lineWidth=1;ctx.setLineDash([2,4]);ctx.beginPath();ctx.moveTo(...xy[0]);ctx.lineTo(...xy[1]);ctx.stroke();
     }
-    if(s&&d.type!=='h')for(const [x,y] of xy){ctx.setLineDash([]);ctx.fillStyle=cssv('--surface');ctx.strokeStyle=blue;ctx.lineWidth=2;
+    if(s)for(const [x,y] of xy){ctx.setLineDash([]);ctx.fillStyle=cssv('--surface');ctx.strokeStyle=col;ctx.lineWidth=2;
       ctx.beginPath();ctx.arc(x,y,coarse()?7:5,0,2*Math.PI);ctx.fill();ctx.stroke()}
   }
+  ctx.globalAlpha=1;
   if(CH.pending&&CH.hover){const a=CH.pending.p[0],x=tToX(a.t),y=pToY(a.v);
-    if(x!=null&&y!=null){ctx.strokeStyle=blue;ctx.lineWidth=1.5;ctx.setLineDash([5,4]);ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(CH.hover.x,CH.hover.y);ctx.stroke()}}
-  ctx.restore()}
+    if(x!=null&&y!=null){ctx.strokeStyle=blue;ctx.lineWidth=1.5;ctx.setLineDash([5,4]);ctx.beginPath();
+      if(CH.pending.type==='rect')ctx.strokeRect(Math.min(x,CH.hover.x),Math.min(y,CH.hover.y),Math.abs(CH.hover.x-x),Math.abs(CH.hover.y-y));
+      else{ctx.moveTo(x,y);ctx.lineTo(CH.hover.x,CH.hover.y);ctx.stroke()}}}
+  ctx.restore();
+  requestAnimationFrame(placeDelBtn)}
+// the x beside the selected drawing: one tap removes it
+function delAnchor(d){
+  const xy=xyOf(d);
+  if(d.type==='h'){const y=xy[0][1];return y==null?null:[paneW()-28,y-14]}
+  if(d.type==='vline'){const x=xy[0][0];return x==null?null:[x+8,28]}
+  if(xy.some(([x,y])=>x==null||y==null))return null;
+  const xs=xy.map(p=>p[0]),ys=xy.map(p=>p[1]);return [Math.max(...xs)+8,Math.min(...ys)-26]}
+function placeDelBtn(){
+  const b=$('#chdel');if(!b)return;const d=CH.sel&&!CH.drag&&drawings().find(z=>z.id===CH.sel),at=d&&delAnchor(d);
+  if(!at){b.hidden=true;return}
+  const W=paneW(),H=$('#chart').clientHeight;
+  b.hidden=false;b.style.left=Math.max(2,Math.min(W-26,at[0]))+'px';b.style.top=Math.max(2,Math.min(H-26,at[1]))+'px'}
 function drawRestore(){
   if(!CH.candles)return;
   for(const pl of CH.hlines.values())CH.candles.removePriceLine(pl);CH.hlines.clear();
-  for(const d of drawings())if(d.type==='h')CH.hlines.set(d.id,CH.candles.createPriceLine({price:d.p[0].v,color:cssv('--teal'),
-    lineWidth:d.id===CH.sel?3:1,lineStyle:0,axisLabelVisible:true,title:''}));
-  CH.prim&&CH.prim.update();drawTools()}
+  for(const d of drawings())if(d.type==='h'){const doomed=CH.drag&&CH.drag.id===d.id&&CH.drag.off;
+    CH.hlines.set(d.id,CH.candles.createPriceLine({price:d.p[0].v,color:doomed?cssv('--red'):cssv('--teal'),
+      lineWidth:d.id===CH.sel?3:1,lineStyle:doomed?2:0,axisLabelVisible:true,title:''}))}
+  CH.prim&&CH.prim.update();drawTools();placeDelBtn()}
 // hit-testing in pane pixels
 function segDist(px,py,[x1,y1],[x2,y2]){const dx=x2-x1,dy=y2-y1,l=dx*dx+dy*dy,u=l?Math.max(0,Math.min(1,((px-x1)*dx+(py-y1)*dy)/l)):0;
   return Math.hypot(px-(x1+u*dx),py-(y1+u*dy))}
 function hitTest(x,y){
   const tol=coarse()?14:8;
   for(const d of [...drawings()].reverse()){
-    if(d.type==='h'){const yy=pToY(d.p[0].v);if(yy!=null&&Math.abs(yy-y)<=tol)return d}
-    else{const xy=d.p.map(a=>[tToX(a.t),pToY(a.v)]);if(xy.some(([a,b])=>a==null||b==null))continue;
-      if(d.type==='trend'&&segDist(x,y,xy[0],xy[1])<=tol)return d;
-      if(d.type==='fib'){const x0=Math.min(xy[0][0],xy[1][0])-tol,x1=Math.max(xy[0][0],xy[1][0],x0+40)+tol;
-        if(x>=x0&&x<=x1&&FIB.some(r=>{const yy=pToY(fibPrice(d,r));return yy!=null&&Math.abs(yy-y)<=tol}))return d}}}
+    const xy=xyOf(d);
+    if(d.type==='h'){const yy=xy[0][1];if(yy!=null&&Math.abs(yy-y)<=tol)return d;continue}
+    if(d.type==='vline'){const xx=xy[0][0];if(xx!=null&&Math.abs(xx-x)<=tol)return d;continue}
+    if(xy.some(([a,b])=>a==null||b==null))continue;
+    if(d.type==='trend'&&segDist(x,y,xy[0],xy[1])<=tol)return d;
+    if(d.type==='ray'&&(segDist(x,y,xy[0],xy[1])<=tol||segDist(x,y,xy[1],rayEnd(xy[0],xy[1]))<=tol))return d;
+    if(d.type==='rect'){const x0=Math.min(xy[0][0],xy[1][0])-tol,x1=Math.max(xy[0][0],xy[1][0])+tol,
+      y0=Math.min(xy[0][1],xy[1][1])-tol,y1=Math.max(xy[0][1],xy[1][1])+tol;if(x>=x0&&x<=x1&&y>=y0&&y<=y1)return d}
+    if(d.type==='fib'){const x0=Math.min(xy[0][0],xy[1][0])-tol,x1=Math.max(xy[0][0],xy[1][0],x0+40)+tol;
+      if(x>=x0&&x<=x1&&FIB.some(r=>{const yy=pToY(fibPrice(d,r));return yy!=null&&Math.abs(yy-y)<=tol}))return d}}
   return null}
-const HINT={cursor:'Tap a drawing to select it; drag its end points to move them.',h:'Tap the chart to place a horizontal line.',
-  trend:'Tap the first point, then the second.',fib:'Tap the start of the swing, then its end (low to high, or high to low).'};
+// an end point within reach, on any drawing (no select-first)
+function anchorHit(x,y){
+  const tol=coarse()?22:10;
+  for(const d of [...drawings()].reverse()){
+    if(d.type==='h'||d.type==='vline')continue;                  // those move whole
+    const i=xyOf(d).findIndex(([px,py])=>px!=null&&py!=null&&Math.abs(px-x)<=tol&&Math.abs(py-y)<=tol);
+    if(i>=0)return {d,i}}
+  return null}
+const HINT={cursor:'Drag a drawing to move it, or its end points to reshape it. Tap one to select it; × or dragging it off the chart removes it.',
+  h:'Tap the chart to place a horizontal line.',vline:'Tap the chart to place a vertical line.',
+  trend:'Tap the first point, then the second.',ray:'Tap where the ray starts, then a point it passes through.',
+  fib:'Tap the start of the swing, then its end (low to high, or high to low).',rect:'Tap one corner of the zone, then the opposite corner.'};
 function drawMode(m){CH.mode=m;CH.pending=null;CH.prim&&CH.prim.update();drawTools()}
 function drawTools(){
   for(const b of document.querySelectorAll('#chtools button[data-mode]'))b.setAttribute('aria-pressed',String(b.dataset.mode===CH.mode));
   const del=$('#chtools [data-act="delete"]'),clr=$('#chtools [data-act="clear"]');
   if(del)del.disabled=!CH.sel;if(clr)clr.disabled=!drawings().length;
-  const h=$('#chhint');if(h)h.textContent=CH.pending?'Now tap the second point. Esc cancels.':HINT[CH.mode]}
+  const h=$('#chhint');if(h)h.textContent=CH.drag&&CH.drag.off?'Release to remove it.':toolEdit?'Drag tools to reorder them; × takes one off the toolbar, + adds one.'
+    :CH.pending?'Now tap the second point. Esc cancels.':HINT[CH.mode]||''}
 function chartClick(p){
   if(!p.point||!CH.bars.length||CH.drag)return;
-  if(p.point.x>CH.chart.timeScale().width())return;          // a tap on the price scale isn't on the chart
+  if(p.point.x>paneW())return;                                  // a tap on the price scale isn't on the chart
   const {x,y}=p.point,t=xToT(x),v=yToP(y);if(t==null||v==null)return;
   if(CH.mode==='cursor'){const d=hitTest(x,y);CH.sel=d?d.id:null;drawRestore();return}
-  const id=Date.now().toString(36)+Math.random().toString(36).slice(2,6);
-  if(CH.mode==='h'){CH.sel=id;drawSave([...drawings(),{id,type:'h',p:[{t,v}]}]);drawMode('cursor');return}
+  const tool=TOOLS[CH.mode],id=Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+  if(tool.pts===1){CH.sel=id;drawSave([...drawings(),{id,type:CH.mode,p:[{t,v}]}]);drawMode('cursor');return}
   if(!CH.pending){CH.pending={type:CH.mode,p:[{t,v}]};drawTools();return}
   CH.sel=id;drawSave([...drawings(),{id,type:CH.pending.type,p:[CH.pending.p[0],{t,v}]}]);drawMode('cursor')}
-// dragging an end point (or a horizontal line), with the chart's own pan held off meanwhile
-function evXY(e){const r=$('#chart').getBoundingClientRect(),q=e.touches?e.touches[0]:e;return q?[q.clientX-r.left,q.clientY-r.top]:null}
+// dragging: an end point reshapes, anywhere else on a drawing moves it whole; dropped well outside the chart,
+// it's removed. The chart's own pan is held off for the drag.
+function evXY(e){const r=$('#chart').getBoundingClientRect(),q=e.touches?e.touches[0]:e.changedTouches?e.changedTouches[0]:e;
+  return q?[q.clientX-r.left,q.clientY-r.top,q.clientX,q.clientY]:null}
+function offChart(cx,cy){const r=$('#chart').getBoundingClientRect(),m=24;
+  return cx<r.left-m||cx>r.left+paneW()+m||cy<r.top-m||cy>r.bottom+m}
 function dragStart(e){
-  if(CH.mode!=='cursor'||!CH.bars.length||(e.touches&&e.touches.length>1))return;
-  const xy=evXY(e);if(!xy)return;const [x,y]=xy,tol=coarse()?22:10;
-  for(const d of drawings()){
-    const pts=d.type==='h'?[[null,pToY(d.p[0].v)]]:d.p.map(a=>[tToX(a.t),pToY(a.v)]);
-    const i=pts.findIndex(([px,py])=>py!=null&&Math.abs(py-y)<=tol&&(px==null||Math.abs(px-x)<=tol));
-    if(i<0||(d.type!=='h'&&d.id!==CH.sel))continue;            // end points move once the drawing is selected
-    e.stopPropagation();if(e.cancelable)e.preventDefault();
-    CH.drag={id:d.id,i};CH.sel=d.id;CH.chart.applyOptions({handleScroll:false,handleScale:false});
-    const move=ev=>{const q=evXY(ev);if(!q)return;if(ev.cancelable)ev.preventDefault();
-      const list=drawings(),dd=list.find(z=>z.id===CH.drag.id);if(!dd)return;
-      const v=yToP(q[1]),t=dd.type==='h'?dd.p[0].t:xToT(q[0]);if(v==null||t==null)return;
-      dd.p[CH.drag.i]={t,v};const s=drawStore();s[CH.coin]=list;kv('hlgDraw',s);
-      if(dd.type==='h'){const pl=CH.hlines.get(dd.id);pl&&pl.applyOptions({price:v})}CH.prim.update()};
-    const up=()=>{window.removeEventListener('mousemove',move);window.removeEventListener('touchmove',move);
-      window.removeEventListener('mouseup',up);window.removeEventListener('touchend',up);
-      CH.chart.applyOptions({handleScroll:true,handleScale:true});setTimeout(()=>{CH.drag=null},0);drawRestore()};
-    window.addEventListener('mousemove',move);window.addEventListener('touchmove',move,{passive:false});
-    window.addEventListener('mouseup',up);window.addEventListener('touchend',up);
-    drawRestore();return}}
-$('#chtools').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||b.disabled)return;
+  if(CH.mode!=='cursor'||!CH.bars.length||(e.touches&&e.touches.length>1)||(e.target&&e.target.closest&&e.target.closest('#chdel')))return;
+  const q=evXY(e);if(!q)return;const [x,y]=q;
+  const a=anchorHit(x,y),body=a?null:hitTest(x,y),d=a?a.d:body;if(!d)return;
+  e.stopPropagation();if(e.cancelable)e.preventDefault();
+  const t0=xToT(x),v0=yToP(y);
+  CH.drag={id:d.id,i:a?a.i:null,t0,v0,orig:d.p.map(p=>({...p})),off:false,moved:false};CH.sel=d.id;
+  CH.chart.applyOptions({handleScroll:false,handleScale:false});
+  const move=ev=>{const m=evXY(ev);if(!m)return;if(ev.cancelable)ev.preventDefault();
+    const list=drawings(),dd=list.find(z=>z.id===CH.drag.id);if(!dd)return;
+    const off=offChart(m[2],m[3]);if(off!==CH.drag.off){CH.drag.off=off;drawRestore()}
+    const t=xToT(Math.max(0,Math.min(paneW(),m[0]))),v=yToP(Math.max(0,Math.min($('#chart').clientHeight,m[1])));if(t==null||v==null)return;
+    CH.drag.moved=true;
+    if(CH.drag.i!=null)dd.p[CH.drag.i]={t,v};
+    else{const dt=t-CH.drag.t0,dv=v-CH.drag.v0;
+      dd.p=CH.drag.orig.map(p=>({t:dd.type==='h'?p.t:p.t+dt,v:dd.type==='vline'?p.v:p.v+dv}))}
+    const s=drawStore();s[CH.coin]=list;kv('hlgDraw',s);
+    if(dd.type==='h'){const pl=CH.hlines.get(dd.id);pl&&pl.applyOptions({price:dd.p[0].v})}CH.prim.update()};
+  const up=()=>{window.removeEventListener('mousemove',move);window.removeEventListener('touchmove',move);
+    window.removeEventListener('mouseup',up);window.removeEventListener('touchend',up);window.removeEventListener('touchcancel',up);
+    CH.chart.applyOptions({handleScroll:true,handleScale:true});
+    const dr=CH.drag;setTimeout(()=>{CH.drag=null;drawRestore()},0);
+    if(dr&&dr.off)drawRemove(dr.id)};
+  window.addEventListener('mousemove',move);window.addEventListener('touchmove',move,{passive:false});
+  window.addEventListener('mouseup',up);window.addEventListener('touchend',up);window.addEventListener('touchcancel',up);
+  drawRestore()}
+
+// the toolbar: tools in your order (kv 'hlgTools'); Edit lets you drag to reorder, x to take a tool off, + to add one
+let toolEdit=false;
+function toolOrder(){const o=(kv('hlgTools')||TOOLS_DEFAULT).filter(k=>TOOLS[k]);if(!o.includes('cursor'))o.unshift('cursor');return [...new Set(o)]}
+function renderTools(){
+  const el=$('#chtools');if(!el)return;const order=toolOrder(),hidden=Object.keys(TOOLS).filter(k=>!order.includes(k));
+  el.classList.toggle('editing',toolEdit);
+  el.innerHTML=order.map(k=>`<button data-mode="${k}" data-tool="${k}" aria-pressed="${k===CH.mode}"${toolEdit&&!TOOLS[k].fixed?' class="movable"':''}>`
+      +`${toolEdit&&!TOOLS[k].fixed?'<span class="grip" aria-hidden="true">⠿</span>':''}${TOOLS[k].label}`
+      +`${toolEdit&&!TOOLS[k].fixed?`<span class="x" data-remove="${k}" role="button" aria-label="Remove ${TOOLS[k].label} from the toolbar">×</span>`:''}</button>`).join('')
+    +(toolEdit
+      ?hidden.map(k=>`<button class="addtool" data-add="${k}">+ ${TOOLS[k].label}</button>`).join('')+`<button data-act="done" class="primary">Done</button>`
+      :`<button data-act="delete" disabled>Delete</button><button data-act="clear" disabled>Clear all</button><button data-act="edit" title="Reorder, add or remove tools">Edit tools</button>`);
+  drawTools()}
+function saveOrderFromDom(){kv('hlgTools',[...document.querySelectorAll('#chtools button[data-tool]')].map(b=>b.dataset.tool))}
+$('#chtools').addEventListener('click',e=>{
+  const rm=e.target.closest('[data-remove]');
+  if(rm){kv('hlgTools',toolOrder().filter(k=>k!==rm.dataset.remove));if(CH.mode===rm.dataset.remove)CH.mode='cursor';renderTools();return}
+  const b=e.target.closest('button');if(!b||b.disabled)return;
+  if(b.dataset.add){kv('hlgTools',[...toolOrder(),b.dataset.add]);renderTools();return}
+  if(b.dataset.act==='edit'||b.dataset.act==='done'){toolEdit=b.dataset.act==='edit';drawMode('cursor');renderTools();return}
+  if(toolEdit)return;                                            // in edit mode a tap doesn't pick a tool
   if(b.dataset.mode){drawMode(b.dataset.mode===CH.mode&&b.dataset.mode!=='cursor'?'cursor':b.dataset.mode);return}
-  if(b.dataset.act==='delete'&&CH.sel){drawSave(drawings().filter(d=>d.id!==CH.sel));CH.sel=null;drawRestore()}
+  if(b.dataset.act==='delete'&&CH.sel)drawRemove(CH.sel);
   if(b.dataset.act==='clear'&&drawings().length&&confirm(`Clear all drawings on ${CH.coin.replace('xyz:','')}?`)){CH.sel=null;drawSave([])}});
+// reordering by drag, with pointer events so it works by touch as well as mouse
+$('#chtools').addEventListener('pointerdown',e=>{
+  if(!toolEdit||e.target.closest('[data-remove]'))return;
+  const b=e.target.closest('button.movable');if(!b)return;
+  e.preventDefault();b.classList.add('dragging');
+  // followed on window rather than with pointer capture: the button moves in the DOM while it's dragged
+  const move=ev=>{const over=document.elementFromPoint(ev.clientX,ev.clientY);
+    const t=over&&over.closest('#chtools button.movable');if(!t||t===b)return;
+    const r=t.getBoundingClientRect();t.parentNode.insertBefore(b,ev.clientX<r.left+r.width/2?t:t.nextSibling)};
+  const up=()=>{b.classList.remove('dragging');window.removeEventListener('pointermove',move);
+    window.removeEventListener('pointerup',up);window.removeEventListener('pointercancel',up);saveOrderFromDom()};
+  window.addEventListener('pointermove',move);window.addEventListener('pointerup',up);window.addEventListener('pointercancel',up)});
+$('#chdel').addEventListener('click',e=>{e.stopPropagation();if(CH.sel)drawRemove(CH.sel)});
+renderTools();
 document.addEventListener('keydown',e=>{
   if(!CH.chart||$('#pane-chart').hidden||/INPUT|TEXTAREA|SELECT/.test((document.activeElement||{}).tagName||''))return;
   if(e.key==='Escape'){drawMode('cursor')}
-  else if((e.key==='Delete'||e.key==='Backspace')&&CH.sel){drawSave(drawings().filter(d=>d.id!==CH.sel));CH.sel=null;drawRestore()}});
+  else if((e.key==='Delete'||e.key==='Backspace')&&CH.sel)drawRemove(CH.sel)});
 
 function showTab(k,fromUser){
   for(const b of document.querySelectorAll('.tab'))b.setAttribute('aria-selected',String(b.dataset.tab===k));

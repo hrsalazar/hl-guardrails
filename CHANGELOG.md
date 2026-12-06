@@ -4,6 +4,14 @@ Dates are UTC. For the details and reasoning, see the commit messages.
 
 ## 2026-12-06
 
+- **Chart drawing tools: drag and drop, add, remove.**
+  - **Moving drawings:** grab any drawing and move it whole in one drag, or drag its end points to reshape it. There's no select-first step.
+  - **Removing drawings:** the × beside the selected drawing, dragging it off the chart (it turns red; release to remove), or Delete.
+  - **Three new tools:** Ray (a trend line extended to the right), Rectangle (a price/time zone, labelled with its range) and Vertical line.
+  - **Edit tools:** drag toolbar buttons to reorder them, take a tool off with ×, or add one with +. Cursor always stays.
+  - **Saved on this device:** the toolbar layout and the drawings (per coin).
+  - **Taps:** a tap on the × no longer counts as a tap on the chart. That would have deselected the drawing before the × could remove it.
+  - Service worker cache hlg-v47.
 - **Chart: 15-minute and weekly views.** Both stream live from Hyperliquid (weekly history back to 2021). On 15m, 1h and 1w the strategy levels say they're for reference only, since the strategy acts on 1d and 4h closes; the trigger line is labelled "20-bar high" there instead of "breakout". Service worker cache hlg-v46.
 - **Chart tab:** a TradingView-style live chart.
   - **Where the idea came from:** fck-bloomberg-tradingview.fullist.dev lists free replacements for TradingView features. It can't be embedded (it sends `X-Frame-Options: SAMEORIGIN`), and its pick for charts is TradingView's own open-source Lightweight Charts, so the tab is built on that, fed by Hyperliquid.
