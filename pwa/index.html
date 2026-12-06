@@ -385,7 +385,22 @@ button.tfhead:active{transform:none}
 .gic{display:inline-grid;place-items:center;color:var(--gc,var(--muted))}
 .gic svg{width:14px;height:14px}
 .grp[data-cat="position"]{--gc:var(--crit)} .grp[data-cat="entry"]{--gc:var(--blue)} .grp[data-cat="heads_up"]{--gc:var(--warn)}
-.tab[data-tab="tech"]{--ic:var(--blue)} .tab[data-tab="macro"]{--ic:var(--violet)} .tab[data-tab="flow"]{--ic:var(--teal)}
+.tab[data-tab="tech"]{--ic:var(--blue)} .tab[data-tab="macro"]{--ic:var(--violet)} .tab[data-tab="flow"]{--ic:var(--teal)} .tab[data-tab="chart"]{--ic:var(--amber)}
+/* ---- Chart tab: Lightweight Charts + drawing tools ---- */
+.chtop{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-top:6px}
+#chcoins{flex-wrap:nowrap;overflow-x:auto;max-width:100%;margin:0;padding-bottom:2px;scrollbar-width:thin}
+#chcoins button{flex:none}
+#chcoins button.held{font-weight:650}
+.chtools{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 4px}
+.chtools button{padding:5px 11px;font-size:12.5px}
+.chtools button[aria-pressed="true"]{background:var(--blue);border-color:var(--blue);color:#fff}
+.chtools button:disabled{opacity:.45;cursor:default}
+#chhint{font-size:12px;color:var(--muted);margin:0 0 6px;min-height:1.2em}
+#chart{position:relative;height:min(62vh,520px);min-height:300px}
+.chlegend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12.5px;color:var(--text-2);margin-top:8px}
+.chlegend .lg::before{content:"";display:inline-block;width:12px;height:3px;border-radius:2px;margin-right:5px;vertical-align:middle}
+.chlegend .e20::before{background:var(--blue)}.chlegend .e50::before{background:var(--violet)}
+.chlegend .hi::before{background:repeating-linear-gradient(90deg,var(--amber) 0 4px,transparent 4px 7px)}
 .tab{display:inline-flex;align-items:center;gap:7px;transition:background-color .2s,color .2s}
 .tab svg{width:16px;height:16px;flex:none}
 .tab[aria-selected="true"] svg{color:var(--ic)}
@@ -523,6 +538,7 @@ button{transition:background-color .15s,border-color .15s,color .15s,transform .
     <button class="tab" role="tab" data-tab="tech" aria-selected="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19h16M6 15l4-5 3 3 5-7"/></svg>Technical</button>
     <button class="tab" role="tab" data-tab="macro" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M4 12h16M12 4c2.5 2.2 3.5 5 3.5 8s-1 5.8-3.5 8c-2.5-2.2-3.5-5-3.5-8s1-5.8 3.5-8z"/></svg>Macro</button>
     <button class="tab" role="tab" data-tab="flow" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12c3-5 6 5 9 0s6 5 9 0M3 18c3-5 6 5 9 0s6 5 9 0" opacity=".5"/><path d="M3 6c3-5 6 5 9 0s6 5 9 0"/></svg>Flow</button>
+    <button class="tab" role="tab" data-tab="chart" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3v18M17 3v18"/><rect x="5" y="7" width="4" height="8" rx="1"/><rect x="15" y="5" width="4" height="10" rx="1"/></svg>Chart</button>
   </div>
   <div class="pane" id="pane-tech">
     <section class="card" id="plancard"><h3 data-ic="plan">Plan vs reality <span class="badge" id="planbadge"></span></h3>
@@ -551,6 +567,20 @@ button{transition:background-color .15s,border-color .15s,color .15s,transform .
     <section class="card"><h3 data-ic="bars">Volume &amp; open interest</h3><div id="market"></div></section>
     <section class="card"><h3 data-ic="zap">Recent liquidations <span class="badge" id="liqsrc"></span></h3><div id="liq"></div></section>
   </div>
+  <div class="pane" id="pane-chart" hidden>
+    <section class="card" id="chartcard"><h3 data-ic="bars">Chart <span class="badge" id="chlive"></span></h3>
+      <div class="chtop"><div class="coins" id="chcoins" aria-label="Coin"></div>
+        <div class="seg" id="chtf" aria-label="Timeframe"><button data-tf="1h">1h</button><button data-tf="4h">4h</button><button data-tf="1d">1d</button></div></div>
+      <div class="chtools" id="chtools" role="toolbar" aria-label="Drawing tools">
+        <button data-mode="cursor" aria-pressed="true">Cursor</button><button data-mode="h" aria-pressed="false">H-line</button>
+        <button data-mode="trend" aria-pressed="false">Trend line</button><button data-mode="fib" aria-pressed="false">Fib</button>
+        <button data-act="delete" disabled>Delete</button><button data-act="clear" disabled>Clear all</button></div>
+      <p id="chhint"></p>
+      <div id="chart"></div>
+      <div class="chlegend" id="chlegend"></div>
+      <p class="desc" style="margin-top:10px">Live Hyperliquid candles. Blue: EMA20; violet: EMA50; dashed amber steps: the 20-bar high a close has to beat, the breakout trigger as the scanner computes it on closed bars. The forming candle doesn't move the levels until it closes. Your drawings stay on this device. Charts by <a href="https://www.tradingview.com/" target="_blank" rel="noopener noreferrer">TradingView</a> Lightweight Charts™ (Apache-2.0).</p>
+    </section>
+  </div>
   <!-- inside #app, before the phone tab bar: a sticky element can't leave its container, so anything
        after #app would stop the bar short of the screen's bottom at the end of every tab -->
   <p class="foot">Refreshed whenever the monitor runs — the dot in the header turns amber, then red, as data ages. Advisory only — nothing here places orders.</p>
@@ -571,6 +601,7 @@ $('#theme').onclick=()=>{
   if(n)document.documentElement.dataset.theme=n;else delete document.documentElement.dataset.theme;
   try{n?localStorage.setItem('hlgTheme',n):localStorage.removeItem('hlgTheme')}catch(e){}
   $('#theme .bl').textContent=themeLabel();$('#theme').title='Theme: '+themeLabel();
+  chartRetheme();
 };
 const fmt=(n,d=0)=>Number(n).toLocaleString(undefined,{maximumFractionDigits:d,minimumFractionDigits:d});
 const cls=n=>n>=0?'pos':'neg';
@@ -674,6 +705,8 @@ async function render(){
   renderNow(d);renderHero(d);renderGauges(d);renderAlerts(d);
   renderPositions(d);renderScan(d);renderJournal(d.journal);renderReview(d);renderPlan(d);
   renderMacro(d);renderFlow(d);
+  // the Chart tab streams its own candles; a data refresh only refreshes its coin list (held coins first)
+  if(!$('#pane-chart').hidden){if(CH.chart)chartPicker(d);else chartOpen()}
   // Local notifications are only a fallback for a device WITHOUT Web Push (a desktop tab left open).
   // They used to fire for every alert this device hadn't displayed yet -- so opening the app replayed
   // alerts pushed hours ago, and it looked as if notifications only came when the app was opened.
@@ -2148,9 +2181,297 @@ async function liveLiq(coins){
 }
 
 const narrow=()=>matchMedia('(max-width:640px)').matches;
+// ---- Chart tab (README "Dashboard sections") -------------------------------------------------------
+// TradingView's open-source Lightweight Charts (Apache-2.0, vendored and pinned in vendor/, loaded only
+// when this tab first opens), fed live by Hyperliquid's public API: candleSnapshot for history, the
+// candle WebSocket for the forming bar, polling if the socket isn't there. Nothing about the account is
+// sent -- only a coin and an interval. The strategy levels use the scanner's own math (hlg/scanner.py:
+// ema(), atr(), bar_stats' hi20_live) on CLOSED bars, so the forming candle never moves them.
+const LWC_SRC='vendor/lightweight-charts-5.3.0.js',HL_INFO='https://api.hyperliquid.xyz/info',HL_WS='wss://api.hyperliquid.xyz/ws';
+const TF_SEC={'1h':3600,'4h':14400,'1d':86400};
+const CH={chart:null,candles:null,vol:null,e20:null,e50:null,hi:null,trig:null,prim:null,bars:[],coin:null,tf:null,
+  ws:null,poll:null,ping:null,gen:0,last:0,src:'',mode:'cursor',pending:null,hover:null,sel:null,drag:null,hlines:new Map(),tick:null};
+const chartPollMs=()=>+window.HLG_CHART_POLL_MS||15000;   // tests shorten these two
+const chartWsWaitMs=()=>+window.HLG_CHART_WS_WAIT_MS||12000;
+let lwcLoading=null;
+function loadLwc(){
+  if(window.LightweightCharts)return Promise.resolve();
+  return lwcLoading||(lwcLoading=new Promise((ok,no)=>{const s=document.createElement('script');s.src=LWC_SRC;
+    s.onload=ok;s.onerror=()=>{lwcLoading=null;no(new Error('the chart library did not load'))};document.head.appendChild(s)}))}
+const cssv=v=>getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+
+// the scanner's math, on closed bars: pandas ewm(adjust=False) starts from the first value
+function emaArr(v,n){const a=2/(n+1),o=[];let e;v.forEach((x,i)=>{e=i?a*x+(1-a)*e:x;o.push(e)});return o}
+function atrArr(b,n=14){const o=[];let e;b.forEach((k,i)=>{
+  const tr=i?Math.max(k.h-k.l,Math.abs(k.h-b[i-1].c),Math.abs(k.l-b[i-1].c)):k.h-k.l;e=i?e+(tr-e)/n:tr;o.push(e)});return o}
+function chartLevels(bars,now=Date.now()){
+  const forming=bars.length>0&&bars[bars.length-1].T>=now,done=forming?bars.slice(0,-1):bars;
+  const e20=emaArr(done.map(b=>b.c),20),e50=emaArr(done.map(b=>b.c),50),atr=atrArr(done);
+  const hi=done.map((b,i)=>i>=20?Math.max(...done.slice(i-20,i).map(x=>x.h)):null);   // what bar i had to close above
+  const trig=done.length>=20?Math.max(...done.slice(-20).map(x=>x.h)):null;           // what the forming bar has to close above
+  const n=done.length-1;
+  return {done,forming,e20,e50,atr,hi,trig,last:n>=0?{e20:e20[n],e50:e50[n],atr:atr[n],up:e20[n]>e50[n]}:null}}
+
+async function fetchCandles(coin,tf,n=300){
+  const now=Date.now(),r=await fetch(HL_INFO,{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({type:'candleSnapshot',req:{coin,interval:tf,startTime:now-n*TF_SEC[tf]*1000,endTime:now}})});
+  if(!r.ok)throw new Error('HTTP '+r.status);
+  return ((await r.json())||[]).map(k=>({t:+k.t,T:+k.T,o:+k.o,h:+k.h,l:+k.l,c:+k.c,v:+k.v}))}
+
+function chartCoins(d){
+  const held=(d.positions||[]).map(p=>p.coin);
+  return [...new Set([...held,...(d.scan||[]).map(r=>r.coin)])].filter(Boolean)}
+function chartTheme(){
+  return {layout:{background:{type:'solid',color:'transparent'},textColor:cssv('--text-2'),attributionLogo:true,
+      fontFamily:'system-ui,-apple-system,"Segoe UI",Roboto,sans-serif'},
+    grid:{vertLines:{color:cssv('--line')},horzLines:{color:cssv('--line')}},
+    rightPriceScale:{borderColor:cssv('--line-2')},crosshair:{mode:0},
+    timeScale:{borderColor:cssv('--line-2'),timeVisible:true,secondsVisible:false,
+      tickMarkFormatter:(t,type)=>{const d=new Date(t*1000);
+        return type===0?String(d.getFullYear()):type===1?d.toLocaleDateString([], {month:'short'})
+          :type===2?d.toLocaleDateString([], {day:'numeric',month:'short'}):d.toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})}},
+    localization:{timeFormatter:t=>new Date(t*1000).toLocaleString([], {weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}}}
+function seriesColors(){
+  CH.candles.applyOptions({upColor:cssv('--pos'),downColor:cssv('--neg'),wickUpColor:cssv('--pos'),wickDownColor:cssv('--neg'),borderVisible:false});
+  CH.e20.applyOptions({color:cssv('--blue')});CH.e50.applyOptions({color:cssv('--violet')});CH.hi.applyOptions({color:cssv('--amber')})}
+function chartRetheme(){if(!CH.chart)return;CH.chart.applyOptions(chartTheme());seriesColors();chartRender();drawRestore()}
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change',chartRetheme);
+
+function chartInit(el){
+  const L=window.LightweightCharts;
+  CH.chart=L.createChart(el,{...chartTheme(),autoSize:true});
+  CH.candles=CH.chart.addSeries(L.CandlestickSeries,{priceLineVisible:true});
+  CH.vol=CH.chart.addSeries(L.HistogramSeries,{priceScaleId:'vol',priceFormat:{type:'volume'},lastValueVisible:false,priceLineVisible:false});
+  CH.chart.priceScale('vol').applyOptions({scaleMargins:{top:.82,bottom:0}});
+  const line={lineWidth:2,priceLineVisible:false,lastValueVisible:false,crosshairMarkerVisible:false};
+  CH.e20=CH.chart.addSeries(L.LineSeries,line);CH.e50=CH.chart.addSeries(L.LineSeries,line);
+  CH.hi=CH.chart.addSeries(L.LineSeries,{...line,lineWidth:1,lineStyle:2,lineType:1});   // dashed steps
+  seriesColors();
+  CH.prim=new DrawPrim();CH.candles.attachPrimitive(CH.prim);
+  // taps come from pointer events: one path for mouse and touch, and a press that moved more than a few
+  // pixels is the chart being panned, never a drawing point.
+  let down=null;
+  el.addEventListener('pointerdown',e=>{down={x:e.clientX,y:e.clientY,t:Date.now()}},true);
+  el.addEventListener('pointerup',e=>{const d0=down;down=null;
+    if(!d0||CH.drag||Math.hypot(e.clientX-d0.x,e.clientY-d0.y)>8||Date.now()-d0.t>700)return;
+    const r=el.getBoundingClientRect();chartClick({point:{x:e.clientX-r.left,y:e.clientY-r.top}})},true);
+  CH.chart.subscribeCrosshairMove(p=>{CH.hover=p.point||null;if(CH.pending)CH.prim.update();
+    const k=p.seriesData&&p.seriesData.get(CH.candles);chartLegend(k&&k.open!=null?k:null)});
+  el.addEventListener('mousedown',dragStart,true);el.addEventListener('touchstart',dragStart,{capture:true,passive:false});
+}
+const csBar=b=>({time:Math.floor(b.t/1000),open:b.o,high:b.h,low:b.l,close:b.c});
+const volBar=b=>({time:Math.floor(b.t/1000),value:b.v,color:b.c>=b.o?'rgba(47,191,91,.28)':'rgba(230,103,103,.28)'});
+function chartRender(){
+  if(!CH.chart||!CH.bars.length)return;
+  const lv=chartLevels(CH.bars),ts=b=>Math.floor(b.t/1000),p=CH.bars[CH.bars.length-1].c,prec=sig(p);
+  const pf={type:'price',precision:prec,minMove:+(10**-prec).toFixed(prec)};
+  [CH.candles,CH.e20,CH.e50,CH.hi].forEach(s=>s.applyOptions({priceFormat:pf}));
+  CH.candles.setData(CH.bars.map(csBar));CH.vol.setData(CH.bars.map(volBar));
+  CH.e20.setData(lv.done.map((b,i)=>({time:ts(b),value:lv.e20[i]})));
+  CH.e50.setData(lv.done.map((b,i)=>({time:ts(b),value:lv.e50[i]})));
+  CH.hi.setData([...lv.done.map((b,i)=>lv.hi[i]==null?{time:ts(b)}:{time:ts(b),value:lv.hi[i]}),
+    ...(lv.forming&&lv.trig!=null?[{time:ts(CH.bars[CH.bars.length-1]),value:lv.trig}]:[])]);
+  if(CH.trig){CH.candles.removePriceLine(CH.trig);CH.trig=null}
+  if(lv.trig!=null)CH.trig=CH.candles.createPriceLine({price:lv.trig,color:cssv('--amber'),lineWidth:1,lineStyle:2,axisLabelVisible:true,title:'breakout'});
+  chartLegend();CH.prim&&CH.prim.update()}
+function chartLegend(hov){
+  const el=$('#chlegend'),B=CH.bars,b=hov?{o:hov.open,h:hov.high,l:hov.low,c:hov.close}:B[B.length-1];if(!el||!b)return;
+  const lv=chartLevels(B),L=lv.last,p=B[B.length-1].c,f=x=>fmt(x,sig(p));if(!L){el.innerHTML='';return}
+  const dist=lv.trig!=null?lv.trig-p:null;
+  el.innerHTML=`<span><b>${esc(CH.coin.replace('xyz:',''))}</b> ${CH.tf}${hov?' <span class="mut">(hovered)</span>':''}</span>`
+    +`<span>O ${f(b.o)} H ${f(b.h)} L ${f(b.l)} C <b>${f(b.c)}</b></span>`
+    +`<span class="lg e20">EMA20 ${f(L.e20)}</span><span class="lg e50">EMA50 ${f(L.e50)}</span>`
+    +`<span>${L.up?'<b class="pos">Uptrend</b> (EMA20 &gt; EMA50)':'<b>Not an uptrend</b> (EMA20 ≤ EMA50): a breakout wouldn\'t count'}</span>`
+    +(lv.trig!=null?`<span class="lg hi" id="chtrig">Breakout: a ${CH.tf} close above <b>${f(lv.trig)}</b> `
+      +(dist>0?`(+${fmt(dist/p*100,2)}%, ${fmt(dist/L.atr,1)} ATR away)`:`(price is above it now; only the close counts)`)+`</span>`:'')
+    +`<span>2-ATR stop if it triggered now: <b>${f(p-2*L.atr)}</b></span>`}
+function chartStatus(){const el=$('#chlive');if(!el)return;
+  if(!CH.last){el.textContent='';return}
+  const s=Math.round((Date.now()-CH.last)/1000);el.textContent=`${CH.src==='live'?'● live':'polling'} · ${s<60?s+'s':Math.round(s/60)+'m'} ago`}
+
+function chartTick(k){
+  const B=CH.bars,last=B[B.length-1];if(!last||k.t<last.t)return;
+  CH.last=Date.now();
+  if(k.t===last.t){Object.assign(last,k);CH.candles.update(csBar(last));CH.vol.update(volBar(last));chartLegend()}
+  else{B.push(k);chartRender()}                 // a new bar: the one before it closed, so the levels move
+  chartStatus()}
+function chartStop(){
+  CH.gen++;if(CH.ws){try{CH.ws.close()}catch(e){}CH.ws=null}
+  clearInterval(CH.poll);clearInterval(CH.ping);clearInterval(CH.tick);CH.poll=CH.ping=CH.tick=null}
+function chartPoll(gen){
+  if(gen!==CH.gen||CH.poll)return;CH.src='poll';
+  CH.poll=setInterval(async()=>{if(gen!==CH.gen)return;
+    try{(await fetchCandles(CH.coin,CH.tf,3)).forEach(k=>{if(gen===CH.gen){CH.src='poll';chartTick(k)}})}catch(e){}},chartPollMs())}
+function chartStream(){
+  chartStop();const gen=CH.gen,coin=CH.coin,tf=CH.tf;let got=false;
+  CH.tick=setInterval(chartStatus,5000);
+  try{const ws=new WebSocket(HL_WS);CH.ws=ws;
+    ws.onopen=()=>{ws.send(JSON.stringify({method:'subscribe',subscription:{type:'candle',coin,interval:tf}}));
+      CH.ping=setInterval(()=>{try{ws.send('{"method":"ping"}')}catch(e){}},30000)};
+    ws.onmessage=e=>{if(gen!==CH.gen)return;let m;try{m=JSON.parse(e.data)}catch(_){return}
+      const k=m&&m.channel==='candle'&&m.data;if(!k||k.s!==coin||k.i!==tf)return;
+      got=true;CH.src='live';clearInterval(CH.poll);CH.poll=null;
+      chartTick({t:+k.t,T:+k.T,o:+k.o,h:+k.h,l:+k.l,c:+k.c,v:+k.v})};
+    ws.onclose=ws.onerror=()=>chartPoll(gen)}
+  catch(e){chartPoll(gen)}
+  setTimeout(()=>{if(!got)chartPoll(gen)},chartWsWaitMs())}   // a socket that opens but stays silent
+
+async function chartLoad(){
+  chartStop();const coin=CH.coin,tf=CH.tf;$('#chlive').textContent='loading…';
+  try{const bars=await fetchCandles(coin,tf);if(coin!==CH.coin||tf!==CH.tf)return;
+    if(!bars.length)throw new Error('no candles');
+    CH.bars=bars;CH.sel=null;CH.pending=null;chartRender();drawRestore();
+    const n=bars.length;CH.chart.timeScale().setVisibleLogicalRange({from:Math.max(0,n-120),to:n+6});
+    CH.last=Date.now();CH.src='poll';chartStatus();chartStream()}
+  catch(e){$('#chlive').textContent='no data';
+    $('#chlegend').innerHTML=`<span class="neg">Couldn't load ${esc(coin)} ${esc(tf)}: ${esc(e.message)}</span>`}}
+function chartPicker(d){
+  const coins=chartCoins(d),saved=kv('hlgChart')||{};
+  if(!CH.coin)CH.coin=coins.includes(saved.coin)?saved.coin:(coins[0]||'BTC');
+  if(!CH.tf)CH.tf=TF_SEC[saved.tf]?saved.tf:'1d';
+  if(!coins.includes(CH.coin))coins.unshift(CH.coin);
+  const held=new Set((d.positions||[]).map(p=>p.coin));
+  $('#chcoins').innerHTML=coins.map(c=>`<button data-coin="${attr(c)}" aria-pressed="${c===CH.coin}"${held.has(c)?' class="held" title="You hold this"':''}>${esc(c.replace('xyz:',''))}</button>`).join('');
+  for(const b of document.querySelectorAll('#chtf button'))b.setAttribute('aria-pressed',String(b.dataset.tf===CH.tf));
+}
+function chartPick(coin,tf){
+  if(coin)CH.coin=coin;if(tf)CH.tf=tf;kv('hlgChart',{coin:CH.coin,tf:CH.tf});
+  if(D)chartPicker(D);drawMode('cursor');chartLoad()}
+async function chartOpen(){
+  const el=$('#chart');if(!el||!D)return;
+  chartPicker(D);
+  try{await loadLwc()}catch(e){el.innerHTML=`<div class="empty">${esc(e.message)} (offline?). Try again when you're back online.</div>`;return}
+  if(!CH.chart)chartInit(el);
+  chartLoad()}
+$('#chcoins').addEventListener('click',e=>{const b=e.target.closest('button[data-coin]');if(b&&b.dataset.coin!==CH.coin)chartPick(b.dataset.coin)});
+$('#chtf').addEventListener('click',e=>{const b=e.target.closest('button[data-tf]');if(b&&b.dataset.tf!==CH.tf)chartPick(null,b.dataset.tf)});
+document.addEventListener('visibilitychange',()=>{
+  if(!CH.chart||$('#pane-chart').hidden)return;
+  if(document.visibilityState==='hidden')chartStop();else chartLoad()});   // reload: the bars missed while away
+
+// ---- Drawing tools on the chart: horizontal lines, trend lines, Fibonacci retracements -----------------
+// Lightweight Charts has no drawing UI, so these are a series primitive (its plugin API). Anchors are
+// (UTC seconds, price), so a line drawn on 1d sits at the same prices on 4h and 1h. Kept per coin on this
+// device only (kv 'hlgDraw'), never in the published state.
+const FIB=[0,.236,.382,.5,.618,.786,1];
+const drawStore=()=>kv('hlgDraw')||{};
+const drawings=()=>drawStore()[CH.coin]||[];
+function drawSave(list){const s=drawStore();if(list.length)s[CH.coin]=list;else delete s[CH.coin];kv('hlgDraw',s);drawRestore()}
+const coarse=()=>matchMedia('(pointer:coarse)').matches;
+// time <-> x through the bar index, interpolated, so anchors work across timeframes and past the last bar
+function tToX(t){
+  const B=CH.bars,n=B.length;if(!n)return null;const sec=TF_SEC[CH.tf],t0=B[0].t/1000,tn=B[n-1].t/1000;let li;
+  if(t<=t0)li=(t-t0)/sec;else if(t>=tn)li=n-1+(t-tn)/sec;
+  else{let lo=0,hi=n-1;while(hi-lo>1){const m=(lo+hi)>>1;B[m].t/1000<=t?lo=m:hi=m}li=lo+(t-B[lo].t/1000)/((B[hi].t-B[lo].t)/1000)}
+  return CH.chart.timeScale().logicalToCoordinate(li)}
+function xToT(x){
+  const li=CH.chart.timeScale().coordinateToLogical(x),B=CH.bars,n=B.length,sec=TF_SEC[CH.tf];if(li==null||!n)return null;
+  if(li<=0)return B[0].t/1000+li*sec;if(li>=n-1)return B[n-1].t/1000+(li-(n-1))*sec;
+  const i=Math.floor(li);return B[i].t/1000+(li-i)*(B[i+1].t-B[i].t)/1000}
+const pToY=v=>CH.candles.priceToCoordinate(v),yToP=y=>CH.candles.coordinateToPrice(y);
+const fibPrice=(d,r)=>d.p[1].v+(d.p[0].v-d.p[1].v)*r;      // 0 at the second point, 1 at the first (as TradingView)
+class DrawPrim{
+  attached({requestUpdate}){this.req=requestUpdate}
+  detached(){this.req=null}
+  updateAllViews(){}
+  update(){this.req&&this.req()}
+  paneViews(){return [{zOrder:()=> 'top',renderer:()=>({draw:t=>t.useMediaCoordinateSpace(({context})=>drawAll(context))})}]}}
+function drawAll(ctx){
+  if(!CH.bars.length)return;
+  const blue=cssv('--blue'),amb=cssv('--amber'),txt=cssv('--text-2'),prec=sig(CH.bars[CH.bars.length-1].c);
+  ctx.save();ctx.lineCap='round';ctx.font='11px system-ui,sans-serif';
+  for(const d of drawings()){
+    const s=d.id===CH.sel,xy=d.p.map(a=>[tToX(a.t),pToY(a.v)]);
+    if(xy.some(([x,y])=>x==null||y==null))continue;
+    if(d.type==='trend'){
+      ctx.strokeStyle=blue;ctx.lineWidth=s?3:2;ctx.setLineDash([]);
+      ctx.beginPath();ctx.moveTo(...xy[0]);ctx.lineTo(...xy[1]);ctx.stroke();
+    }else if(d.type==='fib'){
+      const x0=Math.min(xy[0][0],xy[1][0]),x1=Math.max(xy[0][0],xy[1][0],x0+40);
+      const y5=pToY(fibPrice(d,.5)),y6=pToY(fibPrice(d,.618));
+      if(y5!=null&&y6!=null){ctx.fillStyle='rgba(240,180,74,.10)';ctx.fillRect(x0,Math.min(y5,y6),x1-x0,Math.abs(y6-y5))}
+      for(const r of FIB){const v=fibPrice(d,r),y=pToY(v);if(y==null)continue;
+        ctx.strokeStyle=r===.618?amb:txt;ctx.lineWidth=(r===.618?2:1)+(s?1:0);ctx.setLineDash(r===0||r===1?[]:[4,3]);
+        ctx.beginPath();ctx.moveTo(x0,y);ctx.lineTo(x1,y);ctx.stroke();
+        ctx.fillStyle=r===.618?amb:txt;ctx.fillText(`${(r*100).toFixed(1)}%  ${fmt(v,prec)}`,x0+3,y-3)}
+      ctx.strokeStyle=txt;ctx.lineWidth=1;ctx.setLineDash([2,4]);ctx.beginPath();ctx.moveTo(...xy[0]);ctx.lineTo(...xy[1]);ctx.stroke();
+    }
+    if(s&&d.type!=='h')for(const [x,y] of xy){ctx.setLineDash([]);ctx.fillStyle=cssv('--surface');ctx.strokeStyle=blue;ctx.lineWidth=2;
+      ctx.beginPath();ctx.arc(x,y,coarse()?7:5,0,2*Math.PI);ctx.fill();ctx.stroke()}
+  }
+  if(CH.pending&&CH.hover){const a=CH.pending.p[0],x=tToX(a.t),y=pToY(a.v);
+    if(x!=null&&y!=null){ctx.strokeStyle=blue;ctx.lineWidth=1.5;ctx.setLineDash([5,4]);ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(CH.hover.x,CH.hover.y);ctx.stroke()}}
+  ctx.restore()}
+function drawRestore(){
+  if(!CH.candles)return;
+  for(const pl of CH.hlines.values())CH.candles.removePriceLine(pl);CH.hlines.clear();
+  for(const d of drawings())if(d.type==='h')CH.hlines.set(d.id,CH.candles.createPriceLine({price:d.p[0].v,color:cssv('--teal'),
+    lineWidth:d.id===CH.sel?3:1,lineStyle:0,axisLabelVisible:true,title:''}));
+  CH.prim&&CH.prim.update();drawTools()}
+// hit-testing in pane pixels
+function segDist(px,py,[x1,y1],[x2,y2]){const dx=x2-x1,dy=y2-y1,l=dx*dx+dy*dy,u=l?Math.max(0,Math.min(1,((px-x1)*dx+(py-y1)*dy)/l)):0;
+  return Math.hypot(px-(x1+u*dx),py-(y1+u*dy))}
+function hitTest(x,y){
+  const tol=coarse()?14:8;
+  for(const d of [...drawings()].reverse()){
+    if(d.type==='h'){const yy=pToY(d.p[0].v);if(yy!=null&&Math.abs(yy-y)<=tol)return d}
+    else{const xy=d.p.map(a=>[tToX(a.t),pToY(a.v)]);if(xy.some(([a,b])=>a==null||b==null))continue;
+      if(d.type==='trend'&&segDist(x,y,xy[0],xy[1])<=tol)return d;
+      if(d.type==='fib'){const x0=Math.min(xy[0][0],xy[1][0])-tol,x1=Math.max(xy[0][0],xy[1][0],x0+40)+tol;
+        if(x>=x0&&x<=x1&&FIB.some(r=>{const yy=pToY(fibPrice(d,r));return yy!=null&&Math.abs(yy-y)<=tol}))return d}}}
+  return null}
+const HINT={cursor:'Tap a drawing to select it; drag its end points to move them.',h:'Tap the chart to place a horizontal line.',
+  trend:'Tap the first point, then the second.',fib:'Tap the start of the swing, then its end (low to high, or high to low).'};
+function drawMode(m){CH.mode=m;CH.pending=null;CH.prim&&CH.prim.update();drawTools()}
+function drawTools(){
+  for(const b of document.querySelectorAll('#chtools button[data-mode]'))b.setAttribute('aria-pressed',String(b.dataset.mode===CH.mode));
+  const del=$('#chtools [data-act="delete"]'),clr=$('#chtools [data-act="clear"]');
+  if(del)del.disabled=!CH.sel;if(clr)clr.disabled=!drawings().length;
+  const h=$('#chhint');if(h)h.textContent=CH.pending?'Now tap the second point. Esc cancels.':HINT[CH.mode]}
+function chartClick(p){
+  if(!p.point||!CH.bars.length||CH.drag)return;
+  if(p.point.x>CH.chart.timeScale().width())return;          // a tap on the price scale isn't on the chart
+  const {x,y}=p.point,t=xToT(x),v=yToP(y);if(t==null||v==null)return;
+  if(CH.mode==='cursor'){const d=hitTest(x,y);CH.sel=d?d.id:null;drawRestore();return}
+  const id=Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+  if(CH.mode==='h'){CH.sel=id;drawSave([...drawings(),{id,type:'h',p:[{t,v}]}]);drawMode('cursor');return}
+  if(!CH.pending){CH.pending={type:CH.mode,p:[{t,v}]};drawTools();return}
+  CH.sel=id;drawSave([...drawings(),{id,type:CH.pending.type,p:[CH.pending.p[0],{t,v}]}]);drawMode('cursor')}
+// dragging an end point (or a horizontal line), with the chart's own pan held off meanwhile
+function evXY(e){const r=$('#chart').getBoundingClientRect(),q=e.touches?e.touches[0]:e;return q?[q.clientX-r.left,q.clientY-r.top]:null}
+function dragStart(e){
+  if(CH.mode!=='cursor'||!CH.bars.length||(e.touches&&e.touches.length>1))return;
+  const xy=evXY(e);if(!xy)return;const [x,y]=xy,tol=coarse()?22:10;
+  for(const d of drawings()){
+    const pts=d.type==='h'?[[null,pToY(d.p[0].v)]]:d.p.map(a=>[tToX(a.t),pToY(a.v)]);
+    const i=pts.findIndex(([px,py])=>py!=null&&Math.abs(py-y)<=tol&&(px==null||Math.abs(px-x)<=tol));
+    if(i<0||(d.type!=='h'&&d.id!==CH.sel))continue;            // end points move once the drawing is selected
+    e.stopPropagation();if(e.cancelable)e.preventDefault();
+    CH.drag={id:d.id,i};CH.sel=d.id;CH.chart.applyOptions({handleScroll:false,handleScale:false});
+    const move=ev=>{const q=evXY(ev);if(!q)return;if(ev.cancelable)ev.preventDefault();
+      const list=drawings(),dd=list.find(z=>z.id===CH.drag.id);if(!dd)return;
+      const v=yToP(q[1]),t=dd.type==='h'?dd.p[0].t:xToT(q[0]);if(v==null||t==null)return;
+      dd.p[CH.drag.i]={t,v};const s=drawStore();s[CH.coin]=list;kv('hlgDraw',s);
+      if(dd.type==='h'){const pl=CH.hlines.get(dd.id);pl&&pl.applyOptions({price:v})}CH.prim.update()};
+    const up=()=>{window.removeEventListener('mousemove',move);window.removeEventListener('touchmove',move);
+      window.removeEventListener('mouseup',up);window.removeEventListener('touchend',up);
+      CH.chart.applyOptions({handleScroll:true,handleScale:true});setTimeout(()=>{CH.drag=null},0);drawRestore()};
+    window.addEventListener('mousemove',move);window.addEventListener('touchmove',move,{passive:false});
+    window.addEventListener('mouseup',up);window.addEventListener('touchend',up);
+    drawRestore();return}}
+$('#chtools').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||b.disabled)return;
+  if(b.dataset.mode){drawMode(b.dataset.mode===CH.mode&&b.dataset.mode!=='cursor'?'cursor':b.dataset.mode);return}
+  if(b.dataset.act==='delete'&&CH.sel){drawSave(drawings().filter(d=>d.id!==CH.sel));CH.sel=null;drawRestore()}
+  if(b.dataset.act==='clear'&&drawings().length&&confirm(`Clear all drawings on ${CH.coin.replace('xyz:','')}?`)){CH.sel=null;drawSave([])}});
+document.addEventListener('keydown',e=>{
+  if(!CH.chart||$('#pane-chart').hidden||/INPUT|TEXTAREA|SELECT/.test((document.activeElement||{}).tagName||''))return;
+  if(e.key==='Escape'){drawMode('cursor')}
+  else if((e.key==='Delete'||e.key==='Backspace')&&CH.sel){drawSave(drawings().filter(d=>d.id!==CH.sel));CH.sel=null;drawRestore()}});
+
 function showTab(k,fromUser){
   for(const b of document.querySelectorAll('.tab'))b.setAttribute('aria-selected',String(b.dataset.tab===k));
-  for(const p of ['tech','macro','flow'])$('#pane-'+p).hidden=p!==k;
+  for(const p of ['tech','macro','flow','chart'])$('#pane-'+p).hidden=p!==k;
+  if(k==='chart')chartOpen();else chartStop();
   try{localStorage.setItem('hlgTab',k)}catch(e){}
   if(D){if(k==='flow')renderLiqMap(D.liqmap);if(k==='tech'){renderPositions(D);renderJournal(D.journal)}if(k==='macro')renderFng(D.fng)}  // charts measure their width
   // on phones the tab bar sits at the bottom: bring the pane's top into view, just under the header

@@ -2,6 +2,16 @@
 
 Dates are UTC. For the details and reasoning, see the commit messages.
 
+## 2026-12-06
+
+- **Chart tab:** a TradingView-style live chart.
+  - **Where the idea came from:** fck-bloomberg-tradingview.fullist.dev lists free replacements for TradingView features. It can't be embedded (it sends `X-Frame-Options: SAMEORIGIN`), and its pick for charts is TradingView's own open-source Lightweight Charts, so the tab is built on that, fed by Hyperliquid.
+  - **The library:** 5.3.0, Apache-2.0, vendored unmodified in `pwa/vendor/` (npm integrity checked) and loaded only when the tab first opens.
+  - **What it shows:** candles and volume streamed from Hyperliquid's candle WebSocket (polling every 15 s as a fallback); EMA20, EMA50 and the 20-bar breakout high, computed with the scanner's own formulas on closed bars and checked against them in a test; and the trigger's distance plus the 2-ATR stop in the legend.
+  - **Drawing tools:** horizontal lines, trend lines and Fibonacci retracements, which you select, drag and delete. They're saved per coin on this device only.
+  - **Coins and battery:** held coins come first in the picker. Streaming stops when you leave the tab or background the app.
+  - Service worker cache hlg-v45.
+
 ## 2026-11-09
 
 - **Stale site incident, and a detector for it.** From 02:45 UTC GitHub Pages kept serving the 02:31 build for almost three hours, while every run and deployment reported success and GitHub listed no incident. A deployment of a new commit cleared it.
