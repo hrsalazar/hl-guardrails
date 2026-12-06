@@ -570,7 +570,7 @@ button{transition:background-color .15s,border-color .15s,color .15s,transform .
   <div class="pane" id="pane-chart" hidden>
     <section class="card" id="chartcard"><h3 data-ic="bars">Chart <span class="badge" id="chlive"></span></h3>
       <div class="chtop"><div class="coins" id="chcoins" aria-label="Coin"></div>
-        <div class="seg" id="chtf" aria-label="Timeframe"><button data-tf="1h">1h</button><button data-tf="4h">4h</button><button data-tf="1d">1d</button></div></div>
+        <div class="seg" id="chtf" aria-label="Timeframe"><button data-tf="15m">15m</button><button data-tf="1h">1h</button><button data-tf="4h">4h</button><button data-tf="1d">1d</button><button data-tf="1w">1w</button></div></div>
       <div class="chtools" id="chtools" role="toolbar" aria-label="Drawing tools">
         <button data-mode="cursor" aria-pressed="true">Cursor</button><button data-mode="h" aria-pressed="false">H-line</button>
         <button data-mode="trend" aria-pressed="false">Trend line</button><button data-mode="fib" aria-pressed="false">Fib</button>
@@ -2188,7 +2188,8 @@ const narrow=()=>matchMedia('(max-width:640px)').matches;
 // sent -- only a coin and an interval. The strategy levels use the scanner's own math (hlg/scanner.py:
 // ema(), atr(), bar_stats' hi20_live) on CLOSED bars, so the forming candle never moves them.
 const LWC_SRC='vendor/lightweight-charts-5.3.0.js',HL_INFO='https://api.hyperliquid.xyz/info',HL_WS='wss://api.hyperliquid.xyz/ws';
-const TF_SEC={'1h':3600,'4h':14400,'1d':86400};
+const TF_SEC={'15m':900,'1h':3600,'4h':14400,'1d':86400,'1w':604800};
+const LIVE_TF=new Set(['4h','1d']);   // the timeframes the strategy itself trades
 const CH={chart:null,candles:null,vol:null,e20:null,e50:null,hi:null,trig:null,prim:null,bars:[],coin:null,tf:null,
   ws:null,poll:null,ping:null,gen:0,last:0,src:'',mode:'cursor',pending:null,hover:null,sel:null,drag:null,hlines:new Map(),tick:null};
 const chartPollMs=()=>+window.HLG_CHART_POLL_MS||15000;   // tests shorten these two
@@ -2272,7 +2273,8 @@ function chartRender(){
   CH.hi.setData([...lv.done.map((b,i)=>lv.hi[i]==null?{time:ts(b)}:{time:ts(b),value:lv.hi[i]}),
     ...(lv.forming&&lv.trig!=null?[{time:ts(CH.bars[CH.bars.length-1]),value:lv.trig}]:[])]);
   if(CH.trig){CH.candles.removePriceLine(CH.trig);CH.trig=null}
-  if(lv.trig!=null)CH.trig=CH.candles.createPriceLine({price:lv.trig,color:cssv('--amber'),lineWidth:1,lineStyle:2,axisLabelVisible:true,title:'breakout'});
+  if(lv.trig!=null)CH.trig=CH.candles.createPriceLine({price:lv.trig,color:cssv('--amber'),lineWidth:1,lineStyle:2,axisLabelVisible:true,
+    title:LIVE_TF.has(CH.tf)?'breakout':'20-bar high'});
   chartLegend();CH.prim&&CH.prim.update()}
 function chartLegend(hov){
   const el=$('#chlegend'),B=CH.bars,b=hov?{o:hov.open,h:hov.high,l:hov.low,c:hov.close}:B[B.length-1];if(!el||!b)return;
@@ -2282,9 +2284,10 @@ function chartLegend(hov){
     +`<span>O ${f(b.o)} H ${f(b.h)} L ${f(b.l)} C <b>${f(b.c)}</b></span>`
     +`<span class="lg e20">EMA20 ${f(L.e20)}</span><span class="lg e50">EMA50 ${f(L.e50)}</span>`
     +`<span>${L.up?'<b class="pos">Uptrend</b> (EMA20 &gt; EMA50)':'<b>Not an uptrend</b> (EMA20 ≤ EMA50): a breakout wouldn\'t count'}</span>`
-    +(lv.trig!=null?`<span class="lg hi" id="chtrig">Breakout: a ${CH.tf} close above <b>${f(lv.trig)}</b> `
+    +(lv.trig!=null?`<span class="lg hi" id="chtrig">${LIVE_TF.has(CH.tf)?'Breakout':'Same rule, for reference'}: a ${CH.tf} close above <b>${f(lv.trig)}</b> `
       +(dist>0?`(+${fmt(dist/p*100,2)}%, ${fmt(dist/L.atr,1)} ATR away)`:`(price is above it now; only the close counts)`)+`</span>`:'')
-    +`<span>2-ATR stop if it triggered now: <b>${f(p-2*L.atr)}</b></span>`}
+    +`<span>2-ATR stop if it triggered now: <b>${f(p-2*L.atr)}</b></span>`
+    +(LIVE_TF.has(CH.tf)?'':`<span class="mut" id="chref">The strategy acts on 1d and 4h closes only; on ${CH.tf} these levels are for reference, not signals.</span>`)}
 function chartStatus(){const el=$('#chlive');if(!el)return;
   if(!CH.last){el.textContent='';return}
   const s=Math.round((Date.now()-CH.last)/1000);el.textContent=`${CH.src==='live'?'● live':'polling'} · ${s<60?s+'s':Math.round(s/60)+'m'} ago`}

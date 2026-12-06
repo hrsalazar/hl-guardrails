@@ -16,7 +16,7 @@ from hlg.scanner import atr, ema
 from .conftest import url
 
 PHONE = {"width": 390, "height": 844}
-STEP = {"1h": 3_600_000, "4h": 14_400_000, "1d": 86_400_000}
+STEP = {"15m": 900_000, "1h": 3_600_000, "4h": 14_400_000, "1d": 86_400_000, "1w": 604_800_000}
 FAST = "window.HLG_CHART_POLL_MS=400;window.HLG_CHART_WS_WAIT_MS=300"
 
 
@@ -213,3 +213,16 @@ def test_the_phone_tab_bar_holds_four_tabs_and_stays_pinned_on_the_chart(page, b
         b = tabs.bounding_box()
         assert PHONE["height"] - 60 <= b["y"] + b["height"] <= PHONE["height"], (yy, b)
     assert page.evaluate("document.documentElement.scrollWidth - innerWidth") <= 1
+
+
+def test_15m_and_weekly_views_load_and_say_the_levels_are_reference_only(page, base_url, hl):
+    open_chart(page, base_url)
+    expect(page.locator("#chref")).to_have_count(0)                 # 1d: the strategy's own timeframe
+    for tf in ("15m", "1w"):
+        page.locator(f"#chtf button[data-tf='{tf}']").click()
+        expect(page.locator("#chlegend")).to_contain_text(f"SOL {tf}")
+        expect(page.locator("#chtrig")).to_contain_text("Same rule, for reference")
+        expect(page.locator("#chref")).to_contain_text(f"on {tf} these levels are for reference, not signals")
+        assert ("SOL", tf) in hl.requests
+        bars = page.evaluate("CH.bars.slice(-3).map(b=>b.t)")
+        assert bars[1] - bars[0] == STEP[tf]                        # spacing matches the interval

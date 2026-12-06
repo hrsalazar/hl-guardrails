@@ -4,6 +4,7 @@ Dates are UTC. For the details and reasoning, see the commit messages.
 
 ## 2026-12-06
 
+- **Chart: 15-minute and weekly views.** Both stream live from Hyperliquid (weekly history back to 2021). On 15m, 1h and 1w the strategy levels say they're for reference only, since the strategy acts on 1d and 4h closes; the trigger line is labelled "20-bar high" there instead of "breakout". Service worker cache hlg-v46.
 - **Chart tab:** a TradingView-style live chart.
   - **Where the idea came from:** fck-bloomberg-tradingview.fullist.dev lists free replacements for TradingView features. It can't be embedded (it sends `X-Frame-Options: SAMEORIGIN`), and its pick for charts is TradingView's own open-source Lightweight Charts, so the tab is built on that, fed by Hyperliquid.
   - **The library:** 5.3.0, Apache-2.0, vendored unmodified in `pwa/vendor/` (npm integrity checked) and loaded only when the tab first opens.
