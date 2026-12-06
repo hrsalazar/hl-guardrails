@@ -4,6 +4,11 @@ Dates are UTC. For the details and reasoning, see the commit messages.
 
 ## 2026-12-06
 
+- **Chart drawing tools, more like TradingView.**
+  - **Magnet:** points snap to the open, high, low or close of the candle under the pointer, and to that candle's time, so a line or fib starts exactly on a swing high or low. *Weak* (the default) snaps only when you're within a few pixels of one of those prices; *Strong* always snaps; *Off* leaves points free. A ring and a label (e.g. "H 1,061.74") show where a tap will land. Placing points, dragging end points and dragging horizontal lines all snap; moving a whole drawing doesn't. Cycle it with the toolbar's 🧲 button or the M key; it's remembered on this device.
+  - **Fib retracement:** TradingView's default levels and colours (0, 0.236, 0.382, 0.5, 0.618, 0.786, 1), plus the 1.618 and 2.618 extensions, with a faint band between levels and "0.618 (price)" labels.
+  - **Trend lines and rays:** while drawing, and when selected, a label shows the move, its % and the bar count, e.g. "+12.40 (+1.03%) · 14 bars".
+  - Service worker cache hlg-v48.
 - **Chart drawing tools: drag and drop, add, remove.**
   - **Moving drawings:** grab any drawing and move it whole in one drag, or drag its end points to reshape it. There's no select-first step.
   - **Removing drawings:** the × beside the selected drawing, dragging it off the chart (it turns red; release to remove), or Delete.

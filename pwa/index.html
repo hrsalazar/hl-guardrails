@@ -2265,7 +2265,8 @@ function chartInit(el){
   el.addEventListener('pointerup',e=>{const d0=down;down=null;
     if(!d0||CH.drag||Math.hypot(e.clientX-d0.x,e.clientY-d0.y)>8||Date.now()-d0.t>700)return;
     const r=el.getBoundingClientRect();chartClick({point:{x:e.clientX-r.left,y:e.clientY-r.top}})},true);
-  CH.chart.subscribeCrosshairMove(p=>{CH.hover=p.point||null;if(CH.pending)CH.prim.update();
+  CH.chart.subscribeCrosshairMove(p=>{CH.hover=p.point?(CH.mode!=='cursor'?snap(p.point.x,p.point.y):p.point):null;
+    if(CH.mode!=='cursor'||CH.pending)CH.prim.update();
     const k=p.seriesData&&p.seriesData.get(CH.candles);chartLegend(k&&k.open!=null?k:null)});
   el.addEventListener('mousedown',dragStart,true);el.addEventListener('touchstart',dragStart,{capture:true,passive:false});
 }
@@ -2367,7 +2368,10 @@ document.addEventListener('visibilitychange',()=>{
 // this device only (kv 'hlgDraw'), never in the published state. Any drawing can be grabbed and moved in
 // one drag (its end points too), removed with the x beside it or by dragging it off the chart; the toolbar
 // itself can be reordered, and tools added or removed (kv 'hlgTools').
-const FIB=[0,.236,.382,.5,.618,.786,1];
+const FIB=[0,.236,.382,.5,.618,.786,1,1.618,2.618];
+// TradingView's default fib colours, level by level; the band below each level is its colour, faint
+const FIB_COL={0:'#787b86',.236:'#f23645',.382:'#ff9800',.5:'#4caf50',.618:'#089981',.786:'#00bcd4',1:'#787b86',1.618:'#2962ff',2.618:'#f23645'};
+const hexA=(h,a)=>`rgba(${parseInt(h.slice(1,3),16)},${parseInt(h.slice(3,5),16)},${parseInt(h.slice(5,7),16)},${a})`;
 // pts: the taps a tool needs. fixed: always on the toolbar.
 const TOOLS={cursor:{label:'Cursor',pts:0,fixed:true},h:{label:'H-line',pts:1},trend:{label:'Trend line',pts:2},
   ray:{label:'Ray',pts:2},fib:{label:'Fib',pts:2},rect:{label:'Rectangle',pts:2},vline:{label:'V-line',pts:1}};
@@ -2388,6 +2392,20 @@ function xToT(x){
   if(li<=0)return B[0].t/1000+li*sec;if(li>=n-1)return B[n-1].t/1000+(li-(n-1))*sec;
   const i=Math.floor(li);return B[i].t/1000+(li-i)*(B[i+1].t-B[i].t)/1000}
 const pToY=v=>CH.candles.priceToCoordinate(v),yToP=y=>CH.candles.coordinateToPrice(y);
+// Magnet, as TradingView's: off; weak = snap to the nearest open/high/low/close of the bar under the pointer
+// when it's within a few pixels; strong = always snap to it. Past the last bar (or before the first) a point
+// stays free. Returns pane x/y plus (t, v), and k = which price it snapped to.
+const MAGNETS=['off','weak','strong'];
+CH.magnet=MAGNETS.includes(kv('hlgMagnet'))?kv('hlgMagnet'):'weak';
+function snap(x,y){
+  const t=xToT(x),v=yToP(y);if(t==null||v==null)return null;
+  const free={x,y,t,v};if(CH.magnet==='off'||!CH.bars.length)return free;
+  const li=CH.chart.timeScale().coordinateToLogical(x),n=CH.bars.length;if(li==null||li<-.5||li>n-.5)return free;
+  const i=Math.max(0,Math.min(n-1,Math.round(li))),b=CH.bars[i],bx=CH.chart.timeScale().logicalToCoordinate(i);
+  let best=null;for(const [k,pr] of [['H',b.h],['L',b.l],['O',b.o],['C',b.c]]){const py=pToY(pr);
+    if(py!=null&&(!best||Math.abs(py-y)<best.d))best={k,pr,py,d:Math.abs(py-y)}}
+  if(!best||bx==null||(CH.magnet==='weak'&&best.d>(coarse()?28:16)))return free;
+  return {x:bx,y:best.py,t:b.t/1000,v:best.pr,k:best.k}}
 const fibPrice=(d,r)=>d.p[1].v+(d.p[0].v-d.p[1].v)*r;      // 0 at the second point, 1 at the first (as TradingView)
 const paneW=()=>CH.chart.timeScale().width();
 // a ray runs from its first point through the second to the pane's edge
@@ -2414,31 +2432,49 @@ function drawAll(ctx,size){
     if(d.type==='trend'||d.type==='ray'){
       ctx.strokeStyle=col;ctx.lineWidth=s?3:2;ctx.beginPath();ctx.moveTo(...xy[0]);ctx.lineTo(...xy[1]);ctx.stroke();
       if(d.type==='ray'){ctx.setLineDash([6,4]);ctx.beginPath();ctx.moveTo(...xy[1]);ctx.lineTo(...rayEnd(xy[0],xy[1]));ctx.stroke()}
+      if(s||(CH.drag&&CH.drag.id===d.id))statsLabel(ctx,trendStats(d),xy[1][0],xy[1][1],col)
     }else if(d.type==='rect'){
       const x0=Math.min(xy[0][0],xy[1][0]),y0=Math.min(xy[0][1],xy[1][1]),w=Math.abs(xy[1][0]-xy[0][0]),h=Math.abs(xy[1][1]-xy[0][1]);
       ctx.fillStyle=doomed?'rgba(230,103,103,.12)':'rgba(57,135,229,.12)';ctx.fillRect(x0,y0,w,h);
       ctx.strokeStyle=col;ctx.lineWidth=s?2.5:1.5;ctx.strokeRect(x0,y0,w,h);
       ctx.fillStyle=col;ctx.fillText(`${fmt(Math.max(d.p[0].v,d.p[1].v),prec)} – ${fmt(Math.min(d.p[0].v,d.p[1].v),prec)}`,x0+4,y0-4);
     }else if(d.type==='fib'){
-      const x0=Math.min(xy[0][0],xy[1][0]),x1=Math.max(xy[0][0],xy[1][0],x0+40);
-      const y5=pToY(fibPrice(d,.5)),y6=pToY(fibPrice(d,.618));
-      if(y5!=null&&y6!=null){ctx.fillStyle='rgba(240,180,74,.10)';ctx.fillRect(x0,Math.min(y5,y6),x1-x0,Math.abs(y6-y5))}
-      for(const r of FIB){const v=fibPrice(d,r),y=pToY(v);if(y==null)continue;
-        ctx.strokeStyle=doomed?red:r===.618?amb:txt;ctx.lineWidth=(r===.618?2:1)+(s?1:0);ctx.setLineDash(r===0||r===1?[]:[4,3]);
-        ctx.beginPath();ctx.moveTo(x0,y);ctx.lineTo(x1,y);ctx.stroke();
-        ctx.fillStyle=r===.618?amb:txt;ctx.fillText(`${(r*100).toFixed(1)}%  ${fmt(v,prec)}`,x0+3,y-3)}
+      // as TradingView: each level its own colour, a faint band of that colour up to the next level,
+      // "0.618 (853.19)" on the left, the 1.618 / 2.618 extensions past the swing
+      const x0=Math.min(xy[0][0],xy[1][0]),x1=Math.max(xy[0][0],xy[1][0],x0+60);
+      const ys=FIB.map(r=>pToY(fibPrice(d,r)));
+      FIB.forEach((r,i)=>{if(i===FIB.length-1||ys[i]==null||ys[i+1]==null)return;
+        ctx.fillStyle=doomed?'rgba(230,103,103,.06)':hexA(FIB_COL[FIB[i+1]],.09);
+        ctx.fillRect(x0,Math.min(ys[i],ys[i+1]),x1-x0,Math.abs(ys[i+1]-ys[i]))});
+      FIB.forEach((r,i)=>{const y=ys[i];if(y==null)return;const c=doomed?red:FIB_COL[r];
+        ctx.strokeStyle=c;ctx.lineWidth=s?2:1;ctx.setLineDash([]);ctx.beginPath();ctx.moveTo(x0,y);ctx.lineTo(x1,y);ctx.stroke();
+        ctx.fillStyle=c;ctx.fillText(`${r} (${fmt(fibPrice(d,r),prec)})`,x0+3,y-3)});
       ctx.strokeStyle=txt;ctx.lineWidth=1;ctx.setLineDash([2,4]);ctx.beginPath();ctx.moveTo(...xy[0]);ctx.lineTo(...xy[1]);ctx.stroke();
     }
     if(s)for(const [x,y] of xy){ctx.setLineDash([]);ctx.fillStyle=cssv('--surface');ctx.strokeStyle=col;ctx.lineWidth=2;
       ctx.beginPath();ctx.arc(x,y,coarse()?7:5,0,2*Math.PI);ctx.fill();ctx.stroke()}
   }
   ctx.globalAlpha=1;
+  // the magnet: a ring on the price a tap would land on, with its label (H / L / O / C)
+  if(CH.hover&&CH.hover.k&&(CH.mode!=='cursor'||CH.drag)){const {x,y,k,v}=CH.hover;
+    ctx.setLineDash([]);ctx.strokeStyle=blue;ctx.lineWidth=2;ctx.beginPath();ctx.arc(x,y,6,0,2*Math.PI);ctx.stroke();
+    statsLabel(ctx,`${k} ${fmt(v,prec)}`,x,y,blue)}
   if(CH.pending&&CH.hover){const a=CH.pending.p[0],x=tToX(a.t),y=pToY(a.v);
+    if(CH.pending.type==='trend'||CH.pending.type==='ray')
+      statsLabel(ctx,trendStats({p:[a,{t:CH.hover.t,v:CH.hover.v}]}),CH.hover.x,CH.hover.y+(CH.hover.k?20:0),blue);
     if(x!=null&&y!=null){ctx.strokeStyle=blue;ctx.lineWidth=1.5;ctx.setLineDash([5,4]);ctx.beginPath();
       if(CH.pending.type==='rect')ctx.strokeRect(Math.min(x,CH.hover.x),Math.min(y,CH.hover.y),Math.abs(CH.hover.x-x),Math.abs(CH.hover.y-y));
       else{ctx.moveTo(x,y);ctx.lineTo(CH.hover.x,CH.hover.y);ctx.stroke()}}}
   ctx.restore();
   requestAnimationFrame(placeDelBtn)}
+// "+12.34 (+1.03%) · 14 bars", as TradingView's trend-line stats
+function trendStats(d){const [a,b]=d.p,dv=b.v-a.v,prec=Math.max(2,sig(Math.abs(a.v)||1)),bars=Math.round((b.t-a.t)/TF_SEC[CH.tf]);
+  return `${dv>=0?'+':'−'}${fmt(Math.abs(dv),prec)} (${dv>=0?'+':'−'}${fmt(Math.abs(dv/a.v*100),2)}%) · ${Math.abs(bars)} bar${Math.abs(bars)===1?'':'s'}`}
+function statsLabel(ctx,text,x,y,col){
+  ctx.save();ctx.font='600 11px system-ui,sans-serif';const w=ctx.measureText(text).width+12,W=paneW();
+  const lx=Math.max(2,Math.min(W-w-2,x+10)),ly=Math.max(2,y-26);
+  ctx.fillStyle=col;ctx.globalAlpha=.92;ctx.beginPath();ctx.roundRect?ctx.roundRect(lx,ly,w,18,4):ctx.rect(lx,ly,w,18);ctx.fill();
+  ctx.globalAlpha=1;ctx.fillStyle='#fff';ctx.fillText(text,lx+6,ly+13);ctx.restore()}
 // the x beside the selected drawing: one tap removes it
 function delAnchor(d){
   const xy=xyOf(d);
@@ -2497,8 +2533,9 @@ function drawTools(){
 function chartClick(p){
   if(!p.point||!CH.bars.length||CH.drag)return;
   if(p.point.x>paneW())return;                                  // a tap on the price scale isn't on the chart
-  const {x,y}=p.point,t=xToT(x),v=yToP(y);if(t==null||v==null)return;
+  const {x,y}=p.point;
   if(CH.mode==='cursor'){const d=hitTest(x,y);CH.sel=d?d.id:null;drawRestore();return}
+  const sp=snap(x,y);if(!sp)return;const {t,v}=sp;
   const tool=TOOLS[CH.mode],id=Date.now().toString(36)+Math.random().toString(36).slice(2,6);
   if(tool.pts===1){CH.sel=id;drawSave([...drawings(),{id,type:CH.mode,p:[{t,v}]}]);drawMode('cursor');return}
   if(!CH.pending){CH.pending={type:CH.mode,p:[{t,v}]};drawTools();return}
@@ -2522,7 +2559,10 @@ function dragStart(e){
     const off=offChart(m[2],m[3]);if(off!==CH.drag.off){CH.drag.off=off;drawRestore()}
     const t=xToT(Math.max(0,Math.min(paneW(),m[0]))),v=yToP(Math.max(0,Math.min($('#chart').clientHeight,m[1])));if(t==null||v==null)return;
     CH.drag.moved=true;
-    if(CH.drag.i!=null)dd.p[CH.drag.i]={t,v};
+    const sp=(CH.drag.i!=null||dd.type==='h')?snap(Math.max(0,Math.min(paneW(),m[0])),Math.max(0,Math.min($('#chart').clientHeight,m[1]))):null;
+    CH.hover=sp&&sp.k?sp:null;
+    if(CH.drag.i!=null)dd.p[CH.drag.i]=sp?{t:sp.t,v:sp.v}:{t,v};
+    else if(dd.type==='h'&&sp)dd.p=[{t:dd.p[0].t,v:sp.v}];
     else{const dt=t-CH.drag.t0,dv=v-CH.drag.v0;
       dd.p=CH.drag.orig.map(p=>({t:dd.type==='h'?p.t:p.t+dt,v:dd.type==='vline'?p.v:p.v+dv}))}
     const s=drawStore();s[CH.coin]=list;kv('hlgDraw',s);
@@ -2530,7 +2570,7 @@ function dragStart(e){
   const up=()=>{window.removeEventListener('mousemove',move);window.removeEventListener('touchmove',move);
     window.removeEventListener('mouseup',up);window.removeEventListener('touchend',up);window.removeEventListener('touchcancel',up);
     CH.chart.applyOptions({handleScroll:true,handleScale:true});
-    const dr=CH.drag;setTimeout(()=>{CH.drag=null;drawRestore()},0);
+    const dr=CH.drag;setTimeout(()=>{CH.drag=null;CH.hover=null;drawRestore()},0);
     if(dr&&dr.off)drawRemove(dr.id)};
   window.addEventListener('mousemove',move);window.addEventListener('touchmove',move,{passive:false});
   window.addEventListener('mouseup',up);window.addEventListener('touchend',up);window.addEventListener('touchcancel',up);
@@ -2547,7 +2587,8 @@ function renderTools(){
       +`${toolEdit&&!TOOLS[k].fixed?`<span class="x" data-remove="${k}" role="button" aria-label="Remove ${TOOLS[k].label} from the toolbar">×</span>`:''}</button>`).join('')
     +(toolEdit
       ?hidden.map(k=>`<button class="addtool" data-add="${k}">+ ${TOOLS[k].label}</button>`).join('')+`<button data-act="done" class="primary">Done</button>`
-      :`<button data-act="delete" disabled>Delete</button><button data-act="clear" disabled>Clear all</button><button data-act="edit" title="Reorder, add or remove tools">Edit tools</button>`);
+      :`<button data-act="magnet" id="chmagnet" aria-pressed="${CH.magnet!=='off'}" title="Snap points to the candle's open, high, low or close: off, weak (when close) or strong (always)">🧲 Magnet: ${CH.magnet}</button>`
+        +`<button data-act="delete" disabled>Delete</button><button data-act="clear" disabled>Clear all</button><button data-act="edit" title="Reorder, add or remove tools">Edit tools</button>`);
   drawTools()}
 function saveOrderFromDom(){kv('hlgTools',[...document.querySelectorAll('#chtools button[data-tool]')].map(b=>b.dataset.tool))}
 $('#chtools').addEventListener('click',e=>{
@@ -2557,6 +2598,7 @@ $('#chtools').addEventListener('click',e=>{
   if(b.dataset.add){kv('hlgTools',[...toolOrder(),b.dataset.add]);renderTools();return}
   if(b.dataset.act==='edit'||b.dataset.act==='done'){toolEdit=b.dataset.act==='edit';drawMode('cursor');renderTools();return}
   if(toolEdit)return;                                            // in edit mode a tap doesn't pick a tool
+  if(b.dataset.act==='magnet'){CH.magnet=MAGNETS[(MAGNETS.indexOf(CH.magnet)+1)%3];kv('hlgMagnet',CH.magnet);renderTools();return}
   if(b.dataset.mode){drawMode(b.dataset.mode===CH.mode&&b.dataset.mode!=='cursor'?'cursor':b.dataset.mode);return}
   if(b.dataset.act==='delete'&&CH.sel)drawRemove(CH.sel);
   if(b.dataset.act==='clear'&&drawings().length&&confirm(`Clear all drawings on ${CH.coin.replace('xyz:','')}?`)){CH.sel=null;drawSave([])}});
@@ -2577,6 +2619,7 @@ renderTools();
 document.addEventListener('keydown',e=>{
   if(!CH.chart||$('#pane-chart').hidden||/INPUT|TEXTAREA|SELECT/.test((document.activeElement||{}).tagName||''))return;
   if(e.key==='Escape'){drawMode('cursor')}
+  else if((e.key==='m'||e.key==='M')&&!e.ctrlKey&&!e.metaKey&&!e.altKey){CH.magnet=MAGNETS[(MAGNETS.indexOf(CH.magnet)+1)%3];kv('hlgMagnet',CH.magnet);renderTools()}
   else if((e.key==='Delete'||e.key==='Backspace')&&CH.sel)drawRemove(CH.sel)});
 
 function showTab(k,fromUser){

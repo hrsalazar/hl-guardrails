@@ -18,6 +18,8 @@ from .conftest import url
 PHONE = {"width": 390, "height": 844}
 STEP = {"15m": 900_000, "1h": 3_600_000, "4h": 14_400_000, "1d": 86_400_000, "1w": 604_800_000}
 FAST = "window.HLG_CHART_POLL_MS=400;window.HLG_CHART_WS_WAIT_MS=300"
+# the drawing tests place points at exact pixels, so the magnet starts off unless a test turns it on
+MAGNET_OFF = "if(!localStorage.getItem('hlgMagnet'))localStorage.setItem('hlgMagnet','\"off\"')"
 
 
 class FakeHL:
@@ -64,6 +66,7 @@ def hl(page):
     page.route("https://api.hyperliquid.xyz/info", fake.route)
     page.route_web_socket("wss://api.hyperliquid.xyz/ws", lambda ws: None)      # open, never a message
     page.add_init_script(FAST)
+    page.add_init_script(MAGNET_OFF)
     return fake
 
 
@@ -154,7 +157,8 @@ def test_horizontal_trend_and_fib_drawings_are_placed_selected_and_deleted(page,
     fib = d[2]
     a, b = fib["p"][0]["v"], fib["p"][1]["v"]
     lv = page.evaluate("d=>FIB.map(r=>fibPrice(d,r))", fib)
-    assert math.isclose(lv[0], b) and math.isclose(lv[-1], a) and math.isclose(lv[4], b + (a - b) * 0.618)
+    assert math.isclose(lv[0], b) and math.isclose(lv[6], a) and math.isclose(lv[4], b + (a - b) * 0.618)
+    assert len(lv) == 9 and math.isclose(lv[7], b + (a - b) * 1.618) and math.isclose(lv[8], b + (a - b) * 2.618)  # extensions
     # select the fib by tapping its 50% line, then delete it
     expect(page.locator("#chtools [data-mode='cursor']")).to_have_attribute("aria-pressed", "true")
     x, y, w, h = pane_box(page)
@@ -303,3 +307,102 @@ def test_the_toolbar_can_be_reordered_and_tools_removed_and_it_is_remembered(pag
     expect(page.locator("#chtrig")).to_be_visible()
     assert page.evaluate("[...document.querySelectorAll('#chtools button[data-tool]')].map(b=>b.dataset.tool)") == order
     expect(page.locator("#chtools [data-tool='cursor'] .x")).to_have_count(0)   # Cursor can't be removed
+
+
+def _bar_px(page, i):
+    """Pane x of bar i, and the pane y of its high, low, open, close; plus the bar itself."""
+    return page.evaluate("""i=>{const b=CH.bars[i];return {x:CH.chart.timeScale().logicalToCoordinate(i),
+        H:pToY(b.h),L:pToY(b.l),O:pToY(b.o),C:pToY(b.c),b:{t:b.t/1000,h:b.h,l:b.l,o:b.o,c:b.c}}}""", i)
+
+
+def _magnet(page, mode):
+    btn = page.locator("#chtools [data-act='magnet']")
+    for _ in range(3):
+        if page.evaluate("CH.magnet") == mode:
+            break
+        btn.click()
+    assert page.evaluate("CH.magnet") == mode
+    expect(btn).to_contain_text(mode)
+
+
+def _a_tall_bar(page):
+    """A bar in view whose high and low are well apart on screen, so a point near one can't be nearer the other."""
+    return page.evaluate("""()=>{const ts=CH.chart.timeScale(),r=ts.getVisibleLogicalRange(),n=CH.bars.length;
+        let best=null;for(let i=Math.max(0,Math.ceil(r.from)+5);i<Math.min(n-2,Math.floor(r.to)-5);i++){const b=CH.bars[i];
+          const gap=pToY(b.l)-pToY(b.h),x=ts.logicalToCoordinate(i);
+          if(x>40&&x<paneW()-40&&pToY(b.h)>60&&(!best||gap>best.gap))best={i,gap}}
+        return best.i}""")
+
+
+def test_strong_magnet_snaps_points_to_the_bars_high_low_and_time(page, base_url, hl):
+    open_chart(page, base_url)
+    _magnet(page, "strong")
+    i = _a_tall_bar(page)
+    q = _bar_px(page, i)
+    page.locator("#chtools [data-mode='h']").click()
+    x, y, w, h = pane_box(page)
+    q = _bar_px(page, i)                                            # measured after the pick
+    page.mouse.click(x + q["x"] + 2, y + q["H"] - 9)                # a little above and beside the high
+    d = page.evaluate("drawings()")
+    assert d[0]["type"] == "h" and d[0]["p"][0]["v"] == q["b"]["h"]
+    # a trend line from that bar's low to another bar's high: both ends land exactly on the bars
+    j = i - 4
+    r = _bar_px(page, j)
+    page.locator("#chtools [data-mode='trend']").click()
+    x, y, w, h = pane_box(page)
+    q, r = _bar_px(page, i), _bar_px(page, j)
+    page.mouse.move(x + q["x"] - 2, y + q["L"] + 7)
+    expect(page.locator("#chart")).to_be_visible()
+    assert page.evaluate("CH.hover&&CH.hover.k") == "L"             # the preview shows where it will land
+    page.mouse.click(x + q["x"] - 2, y + q["L"] + 7)
+    page.mouse.click(x + r["x"] + 1, y + r["H"] - 6)
+    t = page.evaluate("drawings()")[1]
+    assert t["type"] == "trend"
+    assert t["p"][0] == {"t": q["b"]["t"], "v": q["b"]["l"]} and t["p"][1] == {"t": r["b"]["t"], "v": r["b"]["h"]}
+    # and the trend line's stats: the move, its % and the bars between
+    st = page.evaluate("d=>trendStats(d)", t)
+    pct = (r["b"]["h"] - q["b"]["l"]) / q["b"]["l"] * 100
+    assert f"{abs(pct):.2f}%" in st and "4 bars" in st
+
+
+def test_dragging_an_end_point_snaps_too_but_the_weak_magnet_leaves_far_points_free(page, base_url, hl):
+    open_chart(page, base_url)
+    _magnet(page, "weak")
+    i = _a_tall_bar(page)
+    page.locator("#chtools [data-mode='trend']").click()
+    x, y, w, h = pane_box(page)
+    q = _bar_px(page, i)
+    mid = (q["H"] + q["L"]) / 2
+    far = min(abs(mid - q[k]) for k in "HLOC")
+    page.mouse.click(x + q["x"], y + mid)                           # far from every price of the bar: free
+    page.mouse.click(x + q["x"] - 60, y + mid - 30)
+    t = page.evaluate("drawings()[0]")
+    if far > 16:
+        assert t["p"][0]["v"] not in q["b"].values()
+    # drag the second end onto (near) bar i-3's low: it snaps there
+    j = i - 3
+    r = _bar_px(page, j)
+    p1 = page.evaluate("[tToX(drawings()[0].p[1].t), pToY(drawings()[0].p[1].v)]")
+    _drag(page, x + p1[0], y + p1[1], x + r["x"] + 2, y + r["L"] + 5)
+    t = page.evaluate("drawings()[0]")
+    assert t["p"][1] == {"t": r["b"]["t"], "v": r["b"]["l"]}
+
+
+def test_the_magnet_off_never_snaps_and_the_mode_is_remembered(page, base_url, hl):
+    open_chart(page, base_url)
+    assert page.evaluate("CH.magnet") == "off"
+    i = _a_tall_bar(page)
+    page.locator("#chtools [data-mode='h']").click()
+    x, y, w, h = pane_box(page)
+    q = _bar_px(page, i)
+    page.mouse.click(x + q["x"], y + q["H"] - 4)
+    assert page.evaluate("drawings()[0].p[0].v") != q["b"]["h"]
+    _magnet(page, "strong")
+    page.keyboard.press("m")                                        # M cycles it too: strong -> off
+    assert page.evaluate("CH.magnet") == "off"
+    page.keyboard.press("m")
+    page.keyboard.press("m")
+    page.reload()
+    expect(page.locator("#now h2")).not_to_be_empty()
+    page.locator('.tab[data-tab="chart"]').click()
+    expect(page.locator("#chtools [data-act='magnet']")).to_contain_text("strong")
