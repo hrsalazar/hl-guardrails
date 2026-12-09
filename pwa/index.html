@@ -159,6 +159,12 @@ main{padding:14px 16px 40px;max-width:980px;margin:0 auto}
 
 /* tables */
 .tw{overflow-x:auto;margin:0 -4px}
+.rth{cursor:pointer}.rth:hover td{background:var(--surface-2)}
+.rth td:first-child::before{content:'▸';display:inline-block;width:14px;color:var(--muted)}.rth[aria-expanded="true"] td:first-child::before{content:'▾'}
+.rtm[hidden]{display:none!important}
+.rtm td{background:var(--surface-2);white-space:normal;text-align:left;padding:8px 10px}
+button.rchip{display:inline-flex;gap:6px;align-items:baseline;padding:4px 10px;margin:3px 4px 3px 0;font-size:12.5px;background:var(--surface)}
+.rsub{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin:16px 0 4px}
 table{width:100%;border-collapse:collapse;font-size:13px}
 th{font-weight:500;color:var(--muted);font-size:11.5px;text-transform:uppercase;letter-spacing:.05em}
 td,th{padding:8px 6px;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap}
@@ -486,6 +492,11 @@ button{transition:background-color .15s,border-color .15s,color .15s,transform .
   table.cardable tr[class^="st-"] td{background:none;box-shadow:none}
   .hot{grid-template-columns:auto 1fr;row-gap:6px}.hot .meter{grid-column:1/-1}.hot .hr{grid-column:1/-1;text-align:left}
   table.cardable td.span2{grid-column:span 2}
+  /* the radar: a theme is a 4-across card, its markets open as a tray attached underneath */
+  table.cardable tr.rth{grid-template-columns:repeat(4,minmax(0,1fr))}
+  table.cardable tr.rth[aria-expanded="true"]{margin-bottom:0;border-radius:12px 12px 0 0}
+  table.cardable tr.rtm{display:block;margin:0 0 8px;border-top:0;border-radius:0 0 12px 12px;padding:2px 10px 10px}
+  table.cardable tr.rtm td{padding:0}
   .tw{margin:0;overflow:visible}
 }
 
@@ -565,6 +576,9 @@ button{transition:background-color .15s,border-color .15s,color .15s,transform .
   </div>
   <div class="pane" id="pane-macro" hidden>
     <section class="card" id="briefcard"><h3 data-ic="news">Daily brief <span class="badge" id="briefage"></span></h3><div id="brief"></div></section>
+    <section class="card" id="radarcard" hidden><h3 data-ic="compass">Market radar <span class="badge" id="radarcount"></span></h3>
+      <p class="desc">Every liquid Hyperliquid market, crypto and xyz, grouped into themes and ranked by 3-month return. "vs bench" compares with BTC for crypto and the S&amp;P 500 for xyz. Tap a theme for its markets, and a market to chart it. Watch-only: trading the theme ranking was tested and not adopted (docs/research/theme-rotation-study.md).</p>
+      <div id="radar"></div></section>
     <section class="card" id="calcard"><h3 data-ic="calendar">Calendar <span class="badge" id="calnext"></span></h3>
       <p class="desc">High-impact scheduled US releases. Crypto often moves sharply in the minutes after one, and a stop that isn't on the book can be gapped through. You get a push 24h before each.</p><div id="cal"></div></section>
     <section class="card" id="fngcard"><h3 data-ic="gauge">Crowd sentiment <span class="badge">Fear &amp; Greed</span></h3><div id="fng"></div></section>
@@ -1490,6 +1504,7 @@ const IC={
   clock:'M12 4a8 8 0 1 0 0 16a8 8 0 1 0 0-16z M12 8v4l3 2',
   review:'M9 4h6v3H9z M7 5.5H5V21h14V5.5h-2 M9 13.5l2 2 4-4',
   plan:'M4 19h16 M6 15l4-4 3 3 5-6 M15 8h3v3',
+  compass:'M12 4a8 8 0 1 0 0 16a8 8 0 1 0 0-16z M15 9l-1.8 4.2L9 15l1.8-4.2z',
 };
 const icon=k=>`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${IC[k]}"/></svg>`;
 for(const h of document.querySelectorAll('h3[data-ic]'))h.insertAdjacentHTML('afterbegin',`<span class="hic" aria-hidden="true">${icon(h.dataset.ic)}</span>`);
@@ -2053,8 +2068,42 @@ function renderFng(f){
   lineChart($('#fngchart'),s,{h:130,fmtY:v=>fmt(v),refs:[{y:25,label:'extreme fear',color:'--axis',include:true},{y:75,label:'extreme greed',color:'--axis',include:true}],
     fmtX:(t,short)=>new Date(t).toLocaleDateString([], {month:'short',day:'numeric'})});
 }
+// ---- Market radar (hlg.radar): themes ranked by 3-month return; watch-only ----------------------------
+const rpct=v=>v==null?'<span class="mut">—</span>':`<span class="${cls(v)}">${sgn(v)}${fmt(Math.abs(v),Math.abs(v)<10?1:0)}%</span>`;
+const rname=c=>c.replace(/^xyz:/,'');
+function rchip(c,r,val){r=r||{};
+  return `<button class="rchip" data-coin="${attr(c)}" title="Chart ${attr(rname(c))}">${esc(rname(c))} ${rpct(val===undefined?r.r3m:val)}`
+    +`${r.trend?'<span class="pos" title="Uptrend: EMA20 above EMA50">↗</span>':''}${r.breakout?'<span class="pill long">breakout</span>':''}`
+    +`${r.new?'<span class="pill">new</span>':''}</button>`}
+function renderRadar(R){
+  $('#radarcard').hidden=!R;if(!R)return;
+  $('#radarcount').textContent=R.measured<R.markets?`measuring ${R.measured}/${R.markets}`:`${R.markets} markets`;
+  const rows=R.rows||{},open=new Set(kv('hlgRadarOpen')||[]);
+  const mv=t=>t.moved?` <span class="${t.moved>0?'pos':'neg'}" title="Places moved in a week">${t.moved>0?'▲':'▼'}${Math.abs(t.moved)}</span>`:'';
+  const th=(R.themes||[]).map(t=>`<tr class="rth" data-th="${attr(t.name)}" tabindex="0" aria-expanded="${open.has(t.name)}">`
+      +`<td><span class="mut">${t.rank}</span> <b>${esc(t.name)}</b>${mv(t)}</td><td>${rpct(t.r1m)}</td><td>${rpct(t.r3m)}</td><td>${rpct(t.r6m)}</td>`
+      +`<td>${rpct(t.rs3m)}</td><td>${t.up}/${t.n}</td><td>${t.near||'<span class="mut">0</span>'}</td>`
+      +`<td>${t.funding_apr==null?'—':`<span class="${t.funding_apr>8?'neg':''}">${fmt(Math.abs(t.funding_apr)<.5?0:t.funding_apr,0)}%</span>`}</td></tr>`
+    +`<tr class="rtm"${open.has(t.name)?'':' hidden'}><td colspan="8">${t.members.map(c=>rchip(c,rows[c])).join('')}</td></tr>`).join('');
+  const list=(title,coins,val)=>coins&&coins.length?`<div class="rsub">${title}</div><div>${coins.map(c=>rchip(c,rows[c],val?val(rows[c]||{}):undefined)).join('')}</div>`:'';
+  $('#radar').innerHTML=(th?`<div class="tw"><table><tr><th>Theme</th><th>1M</th><th>3M</th><th>6M</th><th title="3-month return minus BTC's (crypto) or the S&amp;P 500's (xyz)">vs bench</th>`
+      +`<th title="Markets with EMA20 above EMA50">Uptrend</th><th title="Within 3% of their 20-day high">Near high</th><th title="Average funding a year; longs pay when positive">Funding</th></tr>${th}</table></div>`
+      :'<div class="empty">Measuring the markets: the first sweep takes about two hours.</div>')
+    +list('Strongest in an uptrend, vs their benchmark',R.leaders,r=>r.rs3m)
+    +list('New liquid listings',R.new)
+    +list('Liquid but in no theme — add them to radar.themes in config.yaml',R.unthemed)
+    +(R.not_allowed&&R.not_allowed.length?`<p class="desc" style="margin-top:12px">In a top-3 theme and in an uptrend, but not in your allowed coins: <b>${R.not_allowed.map(c=>esc(rname(c))).join(', ')}</b>. A position in one would trip the allowed-coins guardrail.</p>`:'');
+}
+function radarToggle(tr){const name=tr.dataset.th,open=new Set(kv('hlgRadarOpen')||[]),on=!open.has(name);
+  on?open.add(name):open.delete(name);kv('hlgRadarOpen',[...open]);
+  tr.setAttribute('aria-expanded',String(on));tr.nextElementSibling.hidden=!on}
+$('#radar').addEventListener('click',e=>{
+  const b=e.target.closest('button[data-coin]');
+  if(b){CH.coin=b.dataset.coin;kv('hlgChart',{coin:CH.coin,tf:CH.tf||'1d'});showTab('chart',true);return}
+  const tr=e.target.closest('tr.rth');if(tr)radarToggle(tr)});
+$('#radar').addEventListener('keydown',e=>{const tr=e.target.closest('tr.rth');if(tr&&(e.key==='Enter'||e.key===' ')){e.preventDefault();radarToggle(tr)}});
 function renderMacro(d){
-  renderBrief(d.digest,d.digest_status,d.digest_record);renderCalendar(d.events);renderFng(d.fng);
+  renderBrief(d.digest,d.digest_status,d.digest_record);renderRadar(d.radar);renderCalendar(d.events);renderFng(d.fng);
   const t=d.tradfi&&d.tradfi.rows||[];
   // "N stale hidden" matters: HL lists xyz:DXY, xyz:VIX and friends at zero volume with a frozen
   // mark, so a silently short table would otherwise look like missing data rather than filtering.

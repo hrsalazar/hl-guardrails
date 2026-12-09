@@ -23,6 +23,32 @@ from hlg import vault
 H = 3_600_000
 D = 24 * H
 
+# the market radar (hlg.radar), as build() returns it: public market data only
+RADAR = {
+    "day": "2026-12-09", "rank_by": "r3m", "measured": 9, "markets": 9,
+    "themes": [
+        {"name": "Software & security", "n": 2, "of": 4, "r1m": 21.9, "r3m": 17.8, "r6m": 38.6, "rs3m": 23.5,
+         "funding_apr": 2.9, "up": 2, "near": 1, "breakouts": ["xyz:NET"], "members": ["xyz:NET", "xyz:CRWD"], "rank": 1, "moved": 3},
+        {"name": "AI chips", "n": 2, "of": 7, "r1m": -6.9, "r3m": -32.0, "r6m": -33.8, "rs3m": -26.2,
+         "funding_apr": 5.7, "up": 0, "near": 0, "breakouts": [], "members": ["xyz:AVGO", "xyz:NVDA"], "rank": 2, "moved": -1},
+        {"name": "Crypto majors", "n": 2, "of": 5, "r1m": -32.9, "r3m": -41.9, "r6m": -19.9, "rs3m": -2.2,
+         "funding_apr": -0.4, "up": 0, "near": 0, "breakouts": [], "members": ["ETH", "BTC"], "rank": 3},
+    ],
+    "leaders": ["xyz:MRNA", "xyz:NET"],
+    "unthemed": ["xyz:MRNA", "xyz:ANT"],
+    "new": ["xyz:ANT"],
+    "not_allowed": ["xyz:NET", "xyz:CRWD"],
+    "rows": {
+        "xyz:NET": {"theme": "Software & security", "r1m": 25.0, "r3m": 31.0, "rs3m": 38.8, "trend": True, "breakout": True, "bars": 300},
+        "xyz:CRWD": {"theme": "Software & security", "r1m": 18.8, "r3m": 4.6, "rs3m": 27.0, "trend": True, "bars": 300},
+        "xyz:AVGO": {"theme": "AI chips", "r3m": -20.1, "trend": False, "bars": 300},
+        "xyz:NVDA": {"theme": "AI chips", "r3m": -30.0, "trend": False, "bars": 300},
+        "BTC": {"theme": "Crypto majors", "r3m": -40.0, "bars": 300}, "ETH": {"theme": "Crypto majors", "r3m": -43.8, "bars": 300},
+        "xyz:MRNA": {"r3m": 80.2, "rs3m": 86.0, "trend": True, "bars": 300},
+        "xyz:ANT": {"bars": 12, "new": True},
+    },
+}
+
 
 
 def _zone_trades(gen):
@@ -255,6 +281,7 @@ def build_full(*, age_min=2, journal_closed=8):
         "tradfi": {"rows": [{"coin": "xyz:SP500", "px": 6812.4, "chg24h_pct": 0.4, "vlm24h": 2.1e8, "oi_usd": 4.4e8},
                             {"coin": "xyz:GOLD", "px": 4102.5, "chg24h_pct": -0.2, "vlm24h": 9.8e7, "oi_usd": 2.1e8}],
                    "dropped": 4},
+        "radar": RADAR,
         "liquidations": {"src": "baked", "rows": [{"coin": "BTC", "long_usd": 37.1e6, "short_usd": 627.5e6, "events": 100, "skew": -0.89},
                                                    {"coin": "ETH", "long_usd": 20.2e6, "short_usd": 489.2e6, "events": 56, "skew": -0.92}]},
         "rules": {"max_positions": 3, "max_gross_exposure_x": 3, "daily_loss_limit_pct": 3.0,

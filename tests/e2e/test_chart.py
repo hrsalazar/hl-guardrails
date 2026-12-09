@@ -406,3 +406,14 @@ def test_the_magnet_off_never_snaps_and_the_mode_is_remembered(page, base_url, h
     expect(page.locator("#now h2")).not_to_be_empty()
     page.locator('.tab[data-tab="chart"]').click()
     expect(page.locator("#chtools [data-act='magnet']")).to_contain_text("strong")
+
+
+def test_tapping_a_market_on_the_radar_opens_it_on_the_chart(page, base_url, hl):
+    page.goto(url(base_url, "full"))
+    expect(page.locator("#now h2")).not_to_be_empty()
+    page.locator('.tab[data-tab="macro"]').click()
+    page.locator("#radar button.rchip", has_text="MRNA").first.click()
+    expect(page.locator("#pane-chart")).to_be_visible()
+    expect(page.locator("#chcoins button[aria-pressed='true']")).to_have_text("MRNA")
+    expect(page.locator("#chtrig")).to_be_visible()
+    assert ("xyz:MRNA", "1d") in hl.requests or any(c == "xyz:MRNA" for c, _ in hl.requests)

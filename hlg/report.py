@@ -26,7 +26,7 @@ import requests
 from cryptography.exceptions import InvalidTag
 
 from . import (account, bearcheck, behavior, cascade_watch, digest, events, execution, guardrails, journal,
-               liqmap, liquidations, market, market_state, scanner, sentiment, universe, vault)
+               liqmap, liquidations, market, market_state, radar, scanner, sentiment, universe, vault)
 
 # README "Discipline aids": if-then plans (implementation intentions) shown in the Now card and the
 # urge check. Overridable in config.yaml -> discipline; written as the trader's own rules.
@@ -213,6 +213,11 @@ def liqmap_payload(m, px_now):
     return {"t": m["t"], "accounts": m.get("accounts"), "positions": m.get("positions"), "coins": coins}
 
 
+def _allowed(cfg):
+    a = (cfg.get("rules") or {}).get("allowed_coins")
+    return a if isinstance(a, list) else ()
+
+
 def web_push(new_alerts, cfg):
     key, subs = (os.environ.get("VAPID_PRIVATE_KEY") or "").strip(), os.environ.get("PUSH_SUBSCRIPTIONS")
     if not (key and subs and new_alerts):
@@ -324,7 +329,9 @@ def main():
     S, F = cfg["scanner"], cfg.get("flow") or {}
     tradfi_coins = S.get("tradfi_coins") or []
     t0 = time.monotonic()
-    ctx = scanner.ctx_map(inf, tradfi_coins)
+    RD = radar.settings(cfg)
+    # the radar's theme members name the xyz dex too, so its contexts come off the same calls
+    ctx = scanner.ctx_map(inf, tradfi_coins + (radar.members(RD) if RD["enabled"] else []))
     # the coins actually scanned this run: scanner.coins, or today's liquidity universe (hlg.universe)
     scanned = list(dict.fromkeys(r["coin"] for r in rows if not r.get("watch"))) or list(S["coins"])
     market_rows = market.ctx_rows(ctx, scanned)
@@ -373,6 +380,8 @@ def main():
         "market_state": mstate,
         "market": market_rows,
         "tradfi": {"rows": tradfi_rows, "dropped": tradfi_dropped},
+        # which themes and markets lead (hlg.radar): watch-only, from what's been measured so far today
+        "radar": radar.build(state, ctx, RD, now_ms, _allowed(cfg)) if RD["enabled"] else None,
         "liquidations": liq,
         "rules": cfg["rules"],
         # live record of every breakout signal under the strategy's rules (hlg.journal)
@@ -416,6 +425,20 @@ def main():
                 web_push([{"key": "test", "text": "Test notification: background alerts reach this device."}], cfg)
         except Exception as e:  # noqa: BLE001
             log.error("push error: %s", e)
+    # Market radar (hlg.radar): a day's 1d candles per market, `per_run` a run, after the push so it
+    # never delays an alert; the weekly summary push goes once the Monday sweep is complete.
+    if RD["enabled"]:
+        try:
+            if radar.update(inf, ctx, state, now_ms, RD, scanner.candles):
+                out["radar"] = radar.build(state, ctx, RD, now_ms, _allowed(cfg))
+                publish("alerts.json", out, vlt, in_ci)
+                publish("state.json", state.d, vlt, in_ci)
+            txt = radar.weekly_push(state, out["radar"], now_ms, RD) if (vlt is not None or not in_ci) else None
+            if txt:
+                web_push([{"key": "radar", "text": txt}], cfg)
+                publish("state.json", state.d, vlt, in_ci)
+        except Exception as e:  # noqa: BLE001 - context data; never fails the run
+            log.error("radar failed: %s", e)
     # Liquidation levels from the largest HL accounts (hlg.liqmap): ~25s, so only every few hours,
     # and only after alerts are published and pushed -- a refresh can never delay a notification.
     L = liqmap.settings(cfg)

@@ -1373,3 +1373,36 @@ def test_phone_tab_bar_stays_at_the_bottom_after_tab_switches_and_folds(page, ba
     page.evaluate("scrollTo(0,99999)")
     page.wait_for_timeout(80)
     pinned("folded")
+
+
+# ---------------------------------------------------------------------- market radar
+def test_the_radar_ranks_themes_and_expands_one_to_its_markets(page, base_url):
+    page.goto(url(base_url, "full"))
+    page.locator('.tab[data-tab="macro"]').click()
+    card = page.locator("#radarcard")
+    expect(card).to_be_visible()
+    expect(page.locator("#radarcount")).to_have_text("9 markets")
+    names = page.locator("#radar tr.rth td:first-child b")
+    expect(names).to_have_text(["Software & security", "AI chips", "Crypto majors"])
+    first = page.locator("#radar tr.rth").first
+    expect(first).to_contain_text("▲3")                                   # moved up 3 places in a week
+    expect(first).to_contain_text("+18%")                                 # 3-month, whole % at 10% and over
+    members = page.locator("#radar tr.rtm").first
+    expect(members).to_be_hidden()
+    first.click()
+    expect(members).to_be_visible()
+    expect(members.locator("button.rchip")).to_have_count(2)
+    expect(members.locator("button.rchip").first).to_contain_text("NET")
+    expect(members.locator("button.rchip").first.locator(".pill.long")).to_have_text("breakout")
+    page.reload()                                                         # the open theme is remembered
+    page.locator('.tab[data-tab="macro"]').click()
+    expect(page.locator("#radar tr.rtm").first).to_be_visible()
+    expect(page.locator("#radar")).to_contain_text("New liquid listings")
+    expect(page.locator("#radar")).to_contain_text("not in your allowed coins: NET, CRWD")
+    assert page.evaluate("document.documentElement.scrollWidth - innerWidth") <= 1
+
+
+def test_the_radar_is_hidden_when_the_payload_has_none(page, base_url):
+    page.goto(url(base_url, "empty"))
+    page.locator('.tab[data-tab="macro"]').click()
+    expect(page.locator("#radarcard")).to_be_hidden()

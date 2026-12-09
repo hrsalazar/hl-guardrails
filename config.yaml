@@ -107,6 +107,36 @@ liqmap:
   band_pct: 1.0          # cluster width, % of price
   range_pct: 15          # ignore liquidation prices further than this from the price
 
+# Market radar (hlg.radar): which themes and markets are leading, across every liquid Hyperliquid
+# market (main dex + xyz), on the Macro tab. Watch-only: it ranks, never alerts on a market or gates a
+# rule. Trading the ranking was tested and not adopted (docs/research/theme-rotation-study.md: the
+# ranking beat 92% of random picks, below the 95% bar, and xyz funding turned it into a loss).
+# One 1d candle request per market per UTC day, `per_run` a run. Markets in no theme are listed as
+# unthemed, so a new listing shows up before anyone classifies it: add it to a theme here.
+radar:
+  enabled: true
+  min_vol_usd: 2000000      # 24h notional, and
+  min_oi_usd: 500000        # open interest, to count as liquid
+  per_run: 15               # ~9 runs (~2h) to sweep ~120 markets; keeps request weight low
+  weekly_push: true         # Mondays (UTC): the leading themes, big movers, new liquid listings
+  exclude: [xyz:SOXL, xyz:SOXS, xyz:KORU]   # leveraged / inverse ETFs: they'd double-count their underlying
+  themes:
+    AI chips: [xyz:NVDA, xyz:AMD, xyz:AVGO, xyz:TSM, xyz:ARM, xyz:MRVL, xyz:INTC]
+    Memory & storage: [xyz:MU, xyz:SNDK, xyz:WDC, xyz:SKHX, xyz:SMSN, xyz:KIOXIA]
+    AI data centres (cloud, servers, power, optics): [xyz:CRWV, xyz:NBIS, xyz:IREN, xyz:ORCL, xyz:DELL, xyz:BE, xyz:LITE]
+    Big tech: [xyz:AAPL, xyz:MSFT, xyz:GOOGL, xyz:AMZN, xyz:META, xyz:TSLA]
+    Software & security: [xyz:PLTR, xyz:CRWD, xyz:PANW, xyz:NET]
+    Crypto stocks: [xyz:MSTR, xyz:COIN, xyz:HOOD, xyz:CRCL, xyz:BMNR]
+    US indices: [xyz:SP500, xyz:XYZ100]
+    Precious metals: [xyz:GOLD, xyz:SILVER, xyz:PLATINUM, xyz:PALLADIUM]
+    Energy & copper: [xyz:CL, xyz:BRENTOIL, xyz:NATGAS, xyz:COPPER]
+    Crypto majors: [BTC, ETH, SOL, XRP, BNB]
+    DeFi: [HYPE, AAVE, ENA, UNI, LINK, PENDLE, CRV, JUP, ONDO, AERO]
+    Crypto AI: [TAO, FET, VVV, WLD, GRASS, VIRTUAL]
+    Memecoins: [DOGE, kPEPE, FARTCOIN, WIF, PUMP, TRUMP, kBONK]
+    Privacy coins: [ZEC, XMR]
+    Other L1s & L2s: [NEAR, ADA, SUI, AVAX, APT, ALGO, LTC, BCH, HBAR, XLM, TRX, KAS, ICP, ARB, STRK, ZK, INJ, SEI, TON]
+
 # Scheduled high-impact releases (hlg.events): FOMC from federalreserve.gov, everything else from the
 # free weekly FairEconomy calendar. A heads-up is PUSHED once when a release is within warn_hours,
 # naming any open positions; breakout alerts note one too. Context, not a rule.

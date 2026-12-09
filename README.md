@@ -149,7 +149,8 @@ layer. Everything else is grouped into three tabs (the last one you used is reme
 | Tab | Contents | Source |
 |---|---|---|
 | **Technical** | open positions; **Watch closely** (the short list: live signals, coins above their trigger waiting on a bar close with the time left, uptrend coins within 0.5 ATR); the breakout scanner, grouped by timeframe, every row with a status (*Signal*, *Breaking out*, *Near*, *Ran past* as badges; uptrend and downtrend plain) and sorted by it, closest to the trigger first; TradFi perps in their own *watch only* group | Hyperliquid candles |
-| **Macro** | the **daily brief** (Claude's digest of the day's public headlines), the **calendar** of high-impact US releases with countdowns and the next FOMC, **Fear & Greed** with its 90-day line, then TradFi instruments — SP500, gold, silver, oil, copper, natgas, EUR/JPY, MSTR/COIN | RSS feeds + Claude API, FairEconomy + federalreserve.gov, alternative.me, HL's `xyz` perps |
+| **Macro** | the **daily brief** (Claude's digest of the day's public headlines), the **calendar** of high-impact US releases with countdowns and the next FOMC, **Fear & Greed** with its 90-day line, the **market radar** (below), then TradFi instruments — SP500, gold, silver, oil, copper, natgas, EUR/JPY, MSTR/COIN | RSS feeds + Claude API, FairEconomy + federalreserve.gov, alternative.me, HL's `xyz` perps |
+| **Market radar** (Macro tab) | which themes and markets are leading. It covers every liquid Hyperliquid market, crypto and xyz stocks, indices and commodities, about 120 today:<br>• grouped into themes (AI chips, memory, AI data centres, big tech, crypto stocks, metals, DeFi, memecoins…) and ranked by 3-month return;<br>• per theme: 1/3/6-month return, strength against BTC (crypto) or the S&P 500 (xyz), how many members are in an uptrend or near their 20-day high, and the funding cost;<br>• each theme's rank change over a week; the strongest markets in an uptrend; new liquid listings; liquid markets in no theme yet;<br>• leading-theme markets that `allowed_coins` would block;<br>• a weekly push on Mondays (UTC).<br>Tap a theme to see its markets, and a market to chart it. Themes are in `config.yaml` → `radar.themes`; a new listing shows up as unthemed until you add it. Watch-only: trading the ranking was tested and not adopted (see Backtest, "Theme rotation") | HL `candleSnapshot` (1d, one request per market per day, spread over the day's first runs) + the asset contexts every run already fetches |
 | **Flow** | maintenance-margin buffer, 24h volume / open interest / turnover / mark-vs-oracle premium, recent liquidations | HL asset contexts + OKX |
 | **Chart** | a TradingView-style live chart of any scanned or held coin (held first), 15m / 1h / 4h / 1d / 1w (on 15m, 1h and 1w the levels are marked as reference only: the strategy acts on 1d and 4h closes):<br>• candles and volume, streamed live;<br>• the strategy's levels, computed with the scanner's own math on closed bars: EMA20, EMA50, the 20-bar high a close has to beat, how far away it is in % and ATR, and the 2-ATR stop if it triggered now;<br>• drawing tools: horizontal and vertical lines, trend lines, rays, rectangles and Fibonacci retracements (TradingView's levels and colours, plus the 1.618 and 2.618 extensions). A magnet (off / weak / strong, the M key) snaps points to a candle's open, high, low or close; trend lines show their move, % and bar count. Drag a drawing to move it, or its end points to reshape it; remove it with the × beside it or by dragging it off the chart. *Edit tools* lets you reorder the toolbar and add or remove tools. Drawings and the toolbar are kept on this device only, drawings per coin.<br>Built on TradingView's open-source [Lightweight Charts](https://github.com/tradingview/lightweight-charts) (Apache-2.0, vendored and pinned in `pwa/vendor/`, loaded only when the tab opens) | HL `candleSnapshot` + the candle WebSocket, called from your browser (only a coin and an interval are sent); polling every 15 s if the socket isn't available |
 
@@ -631,6 +632,20 @@ The results:
 
 It does avoid crashes (−18% drawdown vs −52% for buy-and-hold through 2008), but at too little return to earn a
 slot. The TradFi line of inquiry is closed.
+
+**Theme rotation — tested 2026-12-09, not adopted** (`python -m hlg.themerotation`, pre-registered in
+[docs/research/theme-rotation-study.md](docs/research/theme-rotation-study.md)).
+- **The question:** does holding the strongest sectors pick winners? This ranks markets against each other, where the studies above timed one market at a time.
+- **Rule:** at each month-end, rank 14 sector and industry ETFs (the nine SPDR sectors, semis, software, biotech, real estate and gold) by 6-month return. Hold the top 3 that are above their 200-day average.
+- **Costs:** xyz's 8% a year funding on what's held.
+- **Judged:** against 1,000 random picks from the same eligible set.
+
+The results:
+- **Ranking vs random, 2001–2015:** beat 92% of random picks. The bar was 95%.
+- **Returns, 2001–2015:** 5.7% a year before funding, but −2.0% a year after it. Funding costs about as much as the basket earns.
+- **With the crypto book:** at 25% of equity it lifted Sharpe from 0.81 to 0.87 but deepened the drawdown 3.1 points. The bar allowed 2.
+
+The ranking stays a watch-only view: the **market radar** on the Macro tab.
 
 **Shorting — tested, not adopted.** The scanner is long-only. The mirror rule (`breakout_short`:
 close below the 20-day low in a downtrend) and a combined book (`breakout_both`) exist in

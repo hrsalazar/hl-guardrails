@@ -2,6 +2,25 @@
 
 Dates are UTC. For the details and reasoning, see the commit messages.
 
+## 2026-12-09
+
+- **Market radar (Macro tab): which themes and markets are leading.** Watch-only.
+  - **Coverage:** every liquid Hyperliquid market, main dex and xyz, about 120 today, with no hand-kept list. A new listing appears by itself once it trades $2M a day with $0.5M open.
+  - **Themes:** 15, from AI chips, memory, AI data centres and big tech through crypto stocks, metals, energy, DeFi, crypto AI and memecoins. They're defined in `config.yaml` → `radar.themes`.
+  - **Ranking:** by 3-month return.
+  - **Per theme:** 1/3/6-month return; strength against BTC or the S&P 500; members in an uptrend or near their 20-day high; funding; and the rank change over a week.
+  - **Also listed:** the strongest markets in an uptrend, new liquid listings, liquid markets in no theme, and leading-theme markets your `allowed_coins` would block.
+  - **Interaction:** tap a theme for its markets, and a market to open it on the Chart tab.
+  - **Weekly push:** Mondays (UTC), once the day's sweep is done: the top 3 themes, big movers and new listings. Public market data only.
+  - **Cost:** one 1d candle request per market per day, 15 a run, after the alerts are pushed.
+- **Theme rotation study: not adopted** (`hlg.themerotation`, docs/research/theme-rotation-study.md, pre-registered before the data was fetched).
+  - **The rule:** each month, hold the 3 strongest of 14 sector and industry ETFs by 6-month return.
+  - **Ranking:** it beat 92% of random picks in 2001–2015; the bar was 95%.
+  - **Returns:** +5.7% a year before xyz's 8% funding, −2.0% after it.
+  - **With the crypto book:** it deepened the book's drawdown by 3.1 points; the bar allowed 2.
+  - The radar stays information only.
+- Service worker cache hlg-v49.
+
 ## 2026-12-06
 
 - **Chart drawing tools, more like TradingView.**
