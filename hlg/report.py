@@ -429,10 +429,16 @@ def main():
     # never delays an alert; the weekly summary push goes once the Monday sweep is complete.
     if RD["enabled"]:
         try:
-            if radar.update(inf, ctx, state, now_ms, RD, scanner.candles):
+            t2 = time.monotonic()
+            got = radar.update(inf, ctx, state, now_ms, RD, scanner.candles)
+            if got:
                 out["radar"] = radar.build(state, ctx, RD, now_ms, _allowed(cfg))
                 publish("alerts.json", out, vlt, in_ci)
                 publish("state.json", state.d, vlt, in_ci)
+            R0 = out["radar"] or {}
+            # counts only: public-safe, and how a sweep's progress shows in the (public) run log
+            log.info("radar: %d fetched in %.1fs, %d/%d measured today", got, time.monotonic() - t2,
+                     R0.get("measured", 0), R0.get("markets", 0), extra={"safe": True})
             txt = radar.weekly_push(state, out["radar"], now_ms, RD) if (vlt is not None or not in_ci) else None
             if txt:
                 web_push([{"key": "radar", "text": txt}], cfg)
