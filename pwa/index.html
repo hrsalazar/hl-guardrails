@@ -159,6 +159,19 @@ main{padding:14px 16px 40px;max-width:980px;margin:0 auto}
 
 /* tables */
 .tw{overflow-x:auto;margin:0 -4px}
+.favrow{cursor:pointer}.favrow:hover td{background:var(--surface-2)}
+button.favx{padding:2px 8px;color:var(--muted);font-weight:700}button.favx:hover{color:var(--neg)}
+.favadd{display:flex;gap:8px;margin-top:12px}
+.favadd input,.alform input{flex:1;min-width:0;font:inherit;font-size:14px;padding:7px 11px;border-radius:10px;border:1px solid var(--line-2);background:var(--surface);color:var(--text)}
+.favhit{font-size:13px;margin:4px 0}
+#chfav{flex:none}#chfav[aria-pressed="true"]{color:var(--amber);border-color:var(--amber)}
+.chalerts{margin-top:12px;border:1px solid var(--line);border-radius:12px;padding:8px 12px;background:var(--surface-2)}
+.chalerts summary{cursor:pointer;font-weight:600;font-size:13.5px}
+.chalerts .alsetup{font-size:13px}.chalerts ol{padding-left:20px;margin:6px 0}.chalerts li{margin:3px 0}
+.alform{display:flex;gap:8px;margin:8px 0}
+.alst{font-size:13px;margin:8px 0 6px}.alacts{display:flex;gap:8px;margin-bottom:6px}
+.alrow{display:grid;grid-template-columns:auto 1fr auto auto;gap:10px;align-items:center;font-size:13px;padding:4px 0;border-top:1px solid var(--line)}
+.alrow button.ghost{padding:3px 9px;font-weight:650}.alrow.hit{opacity:.65}
 .rth{cursor:pointer}.rth:hover td{background:var(--surface-2)}
 .rth td:first-child::before{content:'▸';display:inline-block;width:14px;color:var(--muted)}.rth[aria-expanded="true"] td:first-child::before{content:'▾'}
 .rtm[hidden]{display:none!important}
@@ -568,6 +581,10 @@ button{transition:background-color .15s,border-color .15s,color .15s,transform .
       <p class="desc">Is the rule doing live what it did in the backtest, and are you getting what the rule gets? Each verdict waits for 30 closed trades.</p><div id="plan"></div></section>
     <section class="card" id="reviewcard"><h3 data-ic="review">Weekly review <span class="badge" id="reviewbadge"></span></h3><div id="review"></div></section>
     <section class="card"><h3 data-ic="layers">Positions <span class="badge" id="poscount"></span></h3><div id="positions"></div></section>
+    <section class="card" id="favcard"><h3 data-ic="star">Favorites <span class="badge" id="favcount"></span></h3>
+      <div id="fav"></div>
+      <form id="favadd" class="favadd"><input id="favin" list="favlist" placeholder="Add a market, e.g. NVDA or SOL" autocomplete="off" aria-label="Add a market to favorites"><datalist id="favlist"></datalist><button>Add</button></form>
+      <p class="mut" id="favmsg" style="font-size:12.5px;margin:6px 0 0"></p></section>
     <section class="card" id="nearcard" hidden><h3 data-ic="target">Watch closely <span class="badge" id="nearcount"></span></h3>
       <p class="desc">The short list: live signals, coins trading above their trigger that still need a bar close, and uptrend coins within 0.5 ATR of it. Only a closed-bar signal alerts; everything else in the scanner is just on the list.</p><div id="near"></div></section>
     <section class="card"><h3 data-ic="radar">Scanner <span class="badge" id="unilabel"></span></h3><div id="scan"></div></section>
@@ -595,12 +612,13 @@ button{transition:background-color .15s,border-color .15s,color .15s,transform .
   </div>
   <div class="pane" id="pane-chart" hidden>
     <section class="card" id="chartcard"><h3 data-ic="bars">Chart <span class="badge" id="chlive"></span></h3>
-      <div class="chtop"><div class="coins" id="chcoins" aria-label="Coin"></div>
+      <div class="chtop"><div class="coins" id="chcoins" aria-label="Coin"></div><button id="chfav" aria-pressed="false">☆ Favorite</button>
         <div class="seg" id="chtf" aria-label="Timeframe"><button data-tf="15m">15m</button><button data-tf="1h">1h</button><button data-tf="4h">4h</button><button data-tf="1d">1d</button><button data-tf="1w">1w</button></div></div>
       <div class="chtools" id="chtools" role="toolbar" aria-label="Drawing tools"></div>
       <p id="chhint"></p>
       <div id="chart"><button id="chdel" hidden aria-label="Remove this drawing" title="Remove this drawing">×</button></div>
       <div class="chlegend" id="chlegend"></div>
+      <details class="chalerts" id="chalerts"><summary>🔔 Price alerts <span class="badge" id="chalcount"></span></summary><div id="chal"></div></details>
       <p class="desc" style="margin-top:10px">Live Hyperliquid candles. Blue: EMA20; violet: EMA50; dashed amber steps: the 20-bar high a close has to beat, the breakout trigger as the scanner computes it on closed bars. The forming candle doesn't move the levels until it closes. Your drawings stay on this device. Charts by <a href="https://www.tradingview.com/" target="_blank" rel="noopener noreferrer">TradingView</a> Lightweight Charts™ (Apache-2.0).</p>
     </section>
   </div>
@@ -645,9 +663,10 @@ async function deriveKey(pass,env){
   // a served envelope asking for fewer iterations is refused rather than trusted
   if(!(env.iter>=MIN_ITER))throw new Error('weak KDF parameters refused');
   const base=await crypto.subtle.importKey('raw',enc.encode(pass),'PBKDF2',false,['deriveKey']);
-  // extractable=false: the key can decrypt, but no script -- including this page -- can read it out
+  // extractable=false: the key can be used, but no script -- including this page -- can read it out.
+  // encrypt as well as decrypt: the dashboard seals your price alerts for the monitor with it.
   return crypto.subtle.deriveKey({name:'PBKDF2',salt:b64(env.salt),iterations:env.iter,hash:'SHA-256'},
-    base,{name:'AES-GCM',length:256},false,['decrypt']);
+    base,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
 }
 async function unseal(env,key,name){
   const pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:b64(env.iv),additionalData:enc.encode(name)},key,b64(env.ct));
@@ -655,7 +674,7 @@ async function unseal(env,key,name){
 }
 // The derived key is remembered in IndexedDB as a non-extractable CryptoKey, alongside the salt
 // it belongs to. Memory is the fallback where IndexedDB is unavailable (e.g. private browsing).
-let memKey=null, pending=null;
+let memKey=null, pending=null, KEY0=null, ENV0=null;   // KEY0/ENV0: the open key and its envelope (salt, iter)
 function idb(){return new Promise((ok,ko)=>{const r=indexedDB.open('hlg',1);r.onupgradeneeded=()=>r.result.createObjectStore('keys');r.onsuccess=()=>ok(r.result);r.onerror=()=>ko(r.error)})}
 async function idbDo(mode,fn){const db=await idb();return new Promise((ok,ko)=>{const t=db.transaction('keys',mode);const q=fn(t.objectStore('keys'));t.oncomplete=()=>ok(q&&q.result);t.onerror=()=>ko(t.error)})}
 async function savedKey(salt){
@@ -710,6 +729,7 @@ async function render(){
   if(encrypted){
     key=await savedKey(d.salt);
     if(!key){pending=d;gate();return}
+    KEY0=key;ENV0=d;
     try{d=await unseal(d,key,'alerts.json')}
     catch(e){await forgetKey();pending=d;gate('The saved key no longer opens the data — the passphrase has probably changed.');return}
   }
@@ -727,7 +747,7 @@ async function render(){
     +`${age<1?'updated just now':'updated '+fmt(age)+' min ago'}${age>40?' — stale':''}`;
   renderNow(d);renderHero(d);renderGauges(d);renderAlerts(d);
   renderPositions(d);renderScan(d);renderJournal(d.journal);renderReview(d);renderPlan(d);
-  renderMacro(d);renderFlow(d);
+  renderMacro(d);renderFlow(d);renderFav(d);alertSync(false);
   // the Chart tab streams its own candles; a data refresh only refreshes its coin list (held coins first)
   if(!$('#pane-chart').hidden){if(CH.chart)chartPicker(d);else chartOpen()}
   // Local notifications are only a fallback for a device WITHOUT Web Push (a desktop tab left open).
@@ -1505,6 +1525,7 @@ const IC={
   review:'M9 4h6v3H9z M7 5.5H5V21h14V5.5h-2 M9 13.5l2 2 4-4',
   plan:'M4 19h16 M6 15l4-4 3 3 5-6 M15 8h3v3',
   compass:'M12 4a8 8 0 1 0 0 16a8 8 0 1 0 0-16z M15 9l-1.8 4.2L9 15l1.8-4.2z',
+  star:'M12 4l2.4 5 5.4.6-4 3.7 1.1 5.4L12 16l-4.9 2.7 1.1-5.4-4-3.7 5.4-.6z',
 };
 const icon=k=>`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${IC[k]}"/></svg>`;
 for(const h of document.querySelectorAll('h3[data-ic]'))h.insertAdjacentHTML('afterbegin',`<span class="hic" aria-hidden="true">${icon(h.dataset.ic)}</span>`);
@@ -2099,7 +2120,7 @@ function radarToggle(tr){const name=tr.dataset.th,open=new Set(kv('hlgRadarOpen'
   tr.setAttribute('aria-expanded',String(on));tr.nextElementSibling.hidden=!on}
 $('#radar').addEventListener('click',e=>{
   const b=e.target.closest('button[data-coin]');
-  if(b){CH.coin=b.dataset.coin;kv('hlgChart',{coin:CH.coin,tf:CH.tf||'1d'});showTab('chart',true);return}
+  if(b){openChart(b.dataset.coin);return}
   const tr=e.target.closest('tr.rth');if(tr)radarToggle(tr)});
 $('#radar').addEventListener('keydown',e=>{const tr=e.target.closest('tr.rth');if(tr&&(e.key==='Enter'||e.key===' ')){e.preventDefault();radarToggle(tr)}});
 function renderMacro(d){
@@ -2279,7 +2300,7 @@ async function fetchCandles(coin,tf,n=300){
 
 function chartCoins(d){
   const held=(d.positions||[]).map(p=>p.coin);
-  return [...new Set([...held,...(d.scan||[]).map(r=>r.coin)])].filter(Boolean)}
+  return [...new Set([...held,...favs(),...(d.scan||[]).map(r=>r.coin)])].filter(Boolean)}
 function chartTheme(){
   return {layout:{background:{type:'solid',color:'transparent'},textColor:cssv('--text-2'),attributionLogo:true,
       fontFamily:'system-ui,-apple-system,"Segoe UI",Roboto,sans-serif'},
@@ -2393,7 +2414,9 @@ function chartPicker(d){
   if(!CH.tf)CH.tf=TF_SEC[saved.tf]?saved.tf:'1d';
   if(!coins.includes(CH.coin))coins.unshift(CH.coin);
   const held=new Set((d.positions||[]).map(p=>p.coin));
-  $('#chcoins').innerHTML=coins.map(c=>`<button data-coin="${attr(c)}" aria-pressed="${c===CH.coin}"${held.has(c)?' class="held" title="You hold this"':''}>${esc(c.replace('xyz:',''))}</button>`).join('');
+  const fv=new Set(favs());
+  $('#chcoins').innerHTML=coins.map(c=>`<button data-coin="${attr(c)}" aria-pressed="${c===CH.coin}"${held.has(c)?' class="held" title="You hold this"':''}>${fv.has(c)?'★ ':''}${esc(c.replace('xyz:',''))}</button>`).join('');
+  favButton();
   for(const b of document.querySelectorAll('#chtf button'))b.setAttribute('aria-pressed',String(b.dataset.tf===CH.tf));
 }
 function chartPick(coin,tf){
@@ -2405,6 +2428,7 @@ async function chartOpen(){
   try{await loadLwc()}catch(e){el.innerHTML=`<div class="empty">${esc(e.message)} (offline?). Try again when you're back online.</div>`;return}
   if(!CH.chart)chartInit(el);
   chartLoad()}
+$('#chfav').addEventListener('click',()=>{if(CH.coin)favToggle(CH.coin)});
 $('#chcoins').addEventListener('click',e=>{const b=e.target.closest('button[data-coin]');if(b&&b.dataset.coin!==CH.coin)chartPick(b.dataset.coin)});
 $('#chtf').addEventListener('click',e=>{const b=e.target.closest('button[data-tf]');if(b&&b.dataset.tf!==CH.tf)chartPick(null,b.dataset.tf)});
 document.addEventListener('visibilitychange',()=>{
@@ -2423,11 +2447,13 @@ const FIB_COL={0:'#787b86',.236:'#f23645',.382:'#ff9800',.5:'#4caf50',.618:'#089
 const hexA=(h,a)=>`rgba(${parseInt(h.slice(1,3),16)},${parseInt(h.slice(3,5),16)},${parseInt(h.slice(5,7),16)},${a})`;
 // pts: the taps a tool needs. fixed: always on the toolbar.
 const TOOLS={cursor:{label:'Cursor',pts:0,fixed:true},h:{label:'H-line',pts:1},trend:{label:'Trend line',pts:2},
-  ray:{label:'Ray',pts:2},fib:{label:'Fib',pts:2},rect:{label:'Rectangle',pts:2},vline:{label:'V-line',pts:1}};
-const TOOLS_DEFAULT=['cursor','h','trend','fib'];
+  ray:{label:'Ray',pts:2},fib:{label:'Fib',pts:2},rect:{label:'Rectangle',pts:2},vline:{label:'V-line',pts:1},alert:{label:'🔔 Alert',pts:1}};
+const TOOLS_DEFAULT=['cursor','h','alert','trend','fib'];
+// a toolbar saved before alerts existed gets the Alert tool once, after H-line
+if(kv('hlgTools')&&!kv('hlgToolsAlert')){const o=kv('hlgTools');if(Array.isArray(o)&&!o.includes('alert')){const i=o.indexOf('h');o.splice(i>=0?i+1:o.length,0,'alert');kv('hlgTools',o)}kv('hlgToolsAlert',1)}
 const drawStore=()=>kv('hlgDraw')||{};
 const drawings=()=>drawStore()[CH.coin]||[];
-function drawSave(list){const s=drawStore();if(list.length)s[CH.coin]=list;else delete s[CH.coin];kv('hlgDraw',s);drawRestore()}
+function drawSave(list){const s=drawStore();if(list.length)s[CH.coin]=list;else delete s[CH.coin];kv('hlgDraw',s);drawRestore();alertSyncSoon()}
 function drawRemove(id){if(CH.sel===id)CH.sel=null;drawSave(drawings().filter(d=>d.id!==id))}
 const coarse=()=>matchMedia('(pointer:coarse)').matches;
 // time <-> x through the bar index, interpolated, so anchors work across timeframes and past the last bar
@@ -2539,10 +2565,12 @@ function placeDelBtn(){
 function drawRestore(){
   if(!CH.candles)return;
   for(const pl of CH.hlines.values())CH.candles.removePriceLine(pl);CH.hlines.clear();
-  for(const d of drawings())if(d.type==='h'){const doomed=CH.drag&&CH.drag.id===d.id&&CH.drag.off;
-    CH.hlines.set(d.id,CH.candles.createPriceLine({price:d.p[0].v,color:doomed?cssv('--red'):cssv('--teal'),
-      lineWidth:d.id===CH.sel?3:1,lineStyle:doomed?2:0,axisLabelVisible:true,title:''}))}
-  CH.prim&&CH.prim.update();drawTools();placeDelBtn()}
+  const fired=firedMap();
+  for(const d of drawings())if(d.type==='h'){const doomed=CH.drag&&CH.drag.id===d.id&&CH.drag.off,hit=d.alert&&fired.has(d.alert.k);
+    // alert lines: amber with a bell while armed, grey and dashed once hit
+    CH.hlines.set(d.id,CH.candles.createPriceLine({price:d.p[0].v,color:doomed?cssv('--red'):hit?cssv('--muted'):d.alert?cssv('--amber'):cssv('--teal'),
+      lineWidth:d.id===CH.sel?3:d.alert?2:1,lineStyle:doomed||hit?2:0,axisLabelVisible:true,title:hit?'✓ hit':d.alert?'🔔':''}))}
+  CH.prim&&CH.prim.update();drawTools();placeDelBtn();renderAlertPanel()}
 // hit-testing in pane pixels
 function segDist(px,py,[x1,y1],[x2,y2]){const dx=x2-x1,dy=y2-y1,l=dx*dx+dy*dy,u=l?Math.max(0,Math.min(1,((px-x1)*dx+(py-y1)*dy)/l)):0;
   return Math.hypot(px-(x1+u*dx),py-(y1+u*dy))}
@@ -2571,12 +2599,16 @@ function anchorHit(x,y){
 const HINT={cursor:'Drag a drawing to move it, or its end points to reshape it. Tap one to select it; × or dragging it off the chart removes it.',
   h:'Tap the chart to place a horizontal line.',vline:'Tap the chart to place a vertical line.',
   trend:'Tap the first point, then the second.',ray:'Tap where the ray starts, then a point it passes through.',
-  fib:'Tap the start of the swing, then its end (low to high, or high to low).',rect:'Tap one corner of the zone, then the opposite corner.'};
+  fib:'Tap the start of the swing, then its end (low to high, or high to low).',rect:'Tap one corner of the zone, then the opposite corner.',
+  alert:'Tap the price to be alerted at. It fires once, when the price gets there (above or below where it is now).'};
 function drawMode(m){CH.mode=m;CH.pending=null;CH.prim&&CH.prim.update();drawTools()}
 function drawTools(){
   for(const b of document.querySelectorAll('#chtools button[data-mode]'))b.setAttribute('aria-pressed',String(b.dataset.mode===CH.mode));
   const del=$('#chtools [data-act="delete"]'),clr=$('#chtools [data-act="clear"]');
   if(del)del.disabled=!CH.sel;if(clr)clr.disabled=!drawings().length;
+  const bell=$('#chtools [data-act="bell"]'),sd=CH.sel&&drawings().find(z=>z.id===CH.sel);
+  if(bell){bell.hidden=!(sd&&sd.type==='h');
+    if(sd&&sd.type==='h')bell.textContent=!sd.alert?'🔔 Add alert':firedMap().has(sd.alert.k)?'🔔 Re-arm alert':'🔕 Remove alert'}
   const h=$('#chhint');if(h)h.textContent=CH.drag&&CH.drag.off?'Release to remove it.':toolEdit?'Drag tools to reorder them; × takes one off the toolbar, + adds one.'
     :CH.pending?'Now tap the second point. Esc cancels.':HINT[CH.mode]||''}
 function chartClick(p){
@@ -2586,7 +2618,8 @@ function chartClick(p){
   if(CH.mode==='cursor'){const d=hitTest(x,y);CH.sel=d?d.id:null;drawRestore();return}
   const sp=snap(x,y);if(!sp)return;const {t,v}=sp;
   const tool=TOOLS[CH.mode],id=Date.now().toString(36)+Math.random().toString(36).slice(2,6);
-  if(tool.pts===1){CH.sel=id;drawSave([...drawings(),{id,type:CH.mode,p:[{t,v}]}]);drawMode('cursor');return}
+  if(tool.pts===1){const d={id,type:CH.mode==='alert'?'h':CH.mode,p:[{t,v}]};if(CH.mode==='alert')d.alert=mkAlert(id,v);
+    CH.sel=id;drawSave([...drawings(),d]);drawMode('cursor');return}
   if(!CH.pending){CH.pending={type:CH.mode,p:[{t,v}]};drawTools();return}
   CH.sel=id;drawSave([...drawings(),{id,type:CH.pending.type,p:[CH.pending.p[0],{t,v}]}]);drawMode('cursor')}
 // dragging: an end point reshapes, anywhere else on a drawing moves it whole; dropped well outside the chart,
@@ -2614,12 +2647,13 @@ function dragStart(e){
     else if(dd.type==='h'&&sp)dd.p=[{t:dd.p[0].t,v:sp.v}];
     else{const dt=t-CH.drag.t0,dv=v-CH.drag.v0;
       dd.p=CH.drag.orig.map(p=>({t:dd.type==='h'?p.t:p.t+dt,v:dd.type==='vline'?p.v:p.v+dv}))}
+    if(dd.alert&&dd.type==='h')dd.alert=mkAlert(dd.id,dd.p[0].v);   // a moved alert is a new alert
     const s=drawStore();s[CH.coin]=list;kv('hlgDraw',s);
     if(dd.type==='h'){const pl=CH.hlines.get(dd.id);pl&&pl.applyOptions({price:dd.p[0].v})}CH.prim.update()};
   const up=()=>{window.removeEventListener('mousemove',move);window.removeEventListener('touchmove',move);
     window.removeEventListener('mouseup',up);window.removeEventListener('touchend',up);window.removeEventListener('touchcancel',up);
     CH.chart.applyOptions({handleScroll:true,handleScale:true});
-    const dr=CH.drag;setTimeout(()=>{CH.drag=null;CH.hover=null;drawRestore()},0);
+    const dr=CH.drag;setTimeout(()=>{CH.drag=null;CH.hover=null;drawRestore();if(dr&&dr.moved)alertSyncSoon()},0);
     if(dr&&dr.off)drawRemove(dr.id)};
   window.addEventListener('mousemove',move);window.addEventListener('touchmove',move,{passive:false});
   window.addEventListener('mouseup',up);window.addEventListener('touchend',up);window.addEventListener('touchcancel',up);
@@ -2637,7 +2671,7 @@ function renderTools(){
     +(toolEdit
       ?hidden.map(k=>`<button class="addtool" data-add="${k}">+ ${TOOLS[k].label}</button>`).join('')+`<button data-act="done" class="primary">Done</button>`
       :`<button data-act="magnet" id="chmagnet" aria-pressed="${CH.magnet!=='off'}" title="Snap points to the candle's open, high, low or close: off, weak (when close) or strong (always)">🧲 Magnet: ${CH.magnet}</button>`
-        +`<button data-act="delete" disabled>Delete</button><button data-act="clear" disabled>Clear all</button><button data-act="edit" title="Reorder, add or remove tools">Edit tools</button>`);
+        +`<button data-act="bell" hidden>🔔 Add alert</button><button data-act="delete" disabled>Delete</button><button data-act="clear" disabled>Clear all</button><button data-act="edit" title="Reorder, add or remove tools">Edit tools</button>`);
   drawTools()}
 function saveOrderFromDom(){kv('hlgTools',[...document.querySelectorAll('#chtools button[data-tool]')].map(b=>b.dataset.tool))}
 $('#chtools').addEventListener('click',e=>{
@@ -2649,6 +2683,8 @@ $('#chtools').addEventListener('click',e=>{
   if(toolEdit)return;                                            // in edit mode a tap doesn't pick a tool
   if(b.dataset.act==='magnet'){CH.magnet=MAGNETS[(MAGNETS.indexOf(CH.magnet)+1)%3];kv('hlgMagnet',CH.magnet);renderTools();return}
   if(b.dataset.mode){drawMode(b.dataset.mode===CH.mode&&b.dataset.mode!=='cursor'?'cursor':b.dataset.mode);return}
+  if(b.dataset.act==='bell'&&CH.sel){const list=drawings(),d=list.find(z=>z.id===CH.sel);
+    if(d&&d.type==='h'){if(d.alert&&!firedMap().has(d.alert.k))delete d.alert;else d.alert=mkAlert(d.id,d.p[0].v);drawSave(list)}return}
   if(b.dataset.act==='delete'&&CH.sel)drawRemove(CH.sel);
   if(b.dataset.act==='clear'&&drawings().length&&confirm(`Clear all drawings on ${CH.coin.replace('xyz:','')}?`)){CH.sel=null;drawSave([])}});
 // reordering by drag, with pointer events so it works by touch as well as mouse
@@ -2670,6 +2706,140 @@ document.addEventListener('keydown',e=>{
   if(e.key==='Escape'){drawMode('cursor')}
   else if((e.key==='m'||e.key==='M')&&!e.ctrlKey&&!e.metaKey&&!e.altKey){CH.magnet=MAGNETS[(MAGNETS.indexOf(CH.magnet)+1)%3];kv('hlgMagnet',CH.magnet);renderTools()}
   else if((e.key==='Delete'||e.key==='Backspace')&&CH.sel)drawRemove(CH.sel)});
+
+// ---- Favorites and price alerts ---------------------------------------------------------------------
+// Favorites: markets you star (kv 'hlgFav', this device only). Their card on the Technical tab fetches live
+// prices straight from Hyperliquid (public, keyless), as the chart does; only market names are sent.
+const favs=()=>(kv('hlgFav')||[]).filter(c=>typeof c==='string');
+function favToggle(c){const f=favs(),on=!f.includes(c);kv('hlgFav',on?[...f,c]:f.filter(x=>x!==c));favButton();
+  if(D){renderFav(D);if(CH.chart)chartPicker(D)}if(on)favPrices(true)}
+function favButton(){const b=$('#chfav');if(!b||!CH.coin)return;const on=favs().includes(CH.coin);
+  b.setAttribute('aria-pressed',String(on));b.textContent=on?'★ Favorite':'☆ Favorite';b.title=on?'Remove from favorites':'Add to favorites'}
+let FAVPX={t:0,m:{}};
+async function favPrices(force){
+  const f=favs();if(!f.length||(!force&&Date.now()-FAVPX.t<55e3))return;
+  const dexes=[...new Set(f.map(c=>c.includes(':')?c.split(':')[0]:''))],m={};
+  await Promise.all(dexes.map(async dx=>{try{
+    const r=await fetch(HL_INFO,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(dx?{type:'metaAndAssetCtxs',dex:dx}:{type:'metaAndAssetCtxs'})});
+    const [meta,ctx]=await r.json();
+    meta.universe.forEach((u,i)=>{const c=ctx[i]||{};m[u.name]={px:+c.markPx||+c.midPx||null,prev:+c.prevDayPx||null}})}catch(e){}}));
+  if(Object.keys(m).length){FAVPX={t:Date.now(),m:{...FAVPX.m,...m}};if(D)renderFav(D)}}
+function favKnown(d){
+  const mk=[...(d.market||[]),...((d.tradfi&&d.tradfi.rows)||[])].map(r=>r.coin);
+  return [...new Set([...Object.keys((d.radar&&d.radar.rows)||{}),...(d.scan||[]).map(r=>r.coin),...mk,...Object.keys(FAVPX.m)])]}
+function renderFav(d){
+  const el=$('#fav');if(!el)return;
+  const f=favs(),rows=(d.radar&&d.radar.rows)||{},mk={};
+  for(const r of [...(d.market||[]),...((d.tradfi&&d.tradfi.rows)||[])])mk[r.coin]=r;
+  const fired=firedMap(),armed=alertsAll().filter(a=>!fired.has(a.k));
+  $('#favcount').textContent=f.length?String(f.length):'';
+  el.innerHTML=(f.length?`<div class="tw"><table><tr><th>Market</th><th>Price</th><th>24h</th><th>3M</th><th>Alerts</th><th></th></tr>`+f.map(c=>{
+      const L=FAVPX.m[c]||{},px=L.px||(mk[c]&&mk[c].px)||null,ch=L.px&&L.prev?(L.px/L.prev-1)*100:mk[c]?mk[c].chg24h_pct:null,r=rows[c]||{};
+      const mine=armed.filter(a=>a.coin===c),near=px?[...mine].sort((a,b)=>Math.abs(a.px-px)-Math.abs(b.px-px))[0]:mine[0];
+      const dist=near&&px?(near.px/px-1)*100:null;
+      return `<tr class="favrow" data-coin="${attr(c)}" tabindex="0" title="Chart ${attr(rname(c))}"><td><b>${esc(rname(c))}</b>${r.theme?` <span class="mut">${esc(r.theme)}</span>`:''}</td>`
+        +`<td>${px?fmt(px,sig(px)):'—'}</td><td>${ch==null?'—':`<span class="${cls(ch)}">${sgn(ch)}${fmt(Math.abs(ch),2)}%</span>`}</td><td>${rpct(r.r3m)}</td>`
+        +`<td>${near?`🔔 ${fmt(near.px,sig(near.px))}${dist!=null?` <span class="mut">${sgn(dist)}${fmt(Math.abs(dist),1)}%</span>`:''}${mine.length>1?` <span class="mut">+${mine.length-1}</span>`:''}`:'<span class="mut">—</span>'}</td>`
+        +`<td><button class="ghost favx" data-unfav="${attr(c)}" aria-label="Remove ${attr(rname(c))} from favorites" title="Remove from favorites">×</button></td></tr>`}).join('')+'</table></div>'
+    :'<div class="empty">No favorites yet. Star a market on the Chart tab (☆ Favorite), or add one below.</div>');
+  const hits=((d.price_alerts&&d.price_alerts.fired)||[]).slice(-5).reverse();
+  if(hits.length)el.insertAdjacentHTML('beforeend',`<div class="rsub">Recent price alerts</div>`+hits.map(h=>
+    `<div class="favhit">🔔 <b>${esc(rname(h.coin))}</b> ${h.dir==='up'?'rose to':'fell to'} ${fmt(h.px,sig(h.px))} <span class="mut">· ${ago(h.hit_t)}</span></div>`).join(''));
+  const dl=$('#favlist');if(dl)dl.innerHTML=favKnown(d).filter(c=>!f.includes(c)).sort().map(c=>`<option value="${attr(rname(c))}">`).join('');
+  favPrices(false)}
+$('#fav').addEventListener('click',e=>{
+  const x=e.target.closest('[data-unfav]');if(x){favToggle(x.dataset.unfav);return}
+  const tr=e.target.closest('tr.favrow');if(tr)openChart(tr.dataset.coin)});
+$('#fav').addEventListener('keydown',e=>{const tr=e.target.closest('tr.favrow');if(tr&&e.key==='Enter')openChart(tr.dataset.coin)});
+$('#favadd').addEventListener('submit',e=>{e.preventDefault();if(!D)return;
+  const q=$('#favin').value.trim().toLowerCase();if(!q)return;
+  const c=favKnown(D).find(k=>k.toLowerCase()===q||rname(k).toLowerCase()===q);
+  $('#favmsg').textContent=c?'':`"${$('#favin').value.trim()}" isn't a Hyperliquid market the dashboard knows. Open it on the Chart tab instead.`;
+  if(c){if(!favs().includes(c))favToggle(c);$('#favin').value=''}});
+setInterval(()=>{if(D&&!$('#pane-tech').hidden&&document.visibilityState==='visible')favPrices(false)},60e3);
+function openChart(c){CH.coin=c;kv('hlgChart',{coin:c,tf:CH.tf||'1d'});showTab('chart',true)}
+
+// Price alerts. An alert line is a horizontal line carrying `alert` {k, dir, t}: k is new each time it's
+// set or moved, so the monitor treats a moved line as a new alert. The whole list (every coin) goes to the
+// monitor encrypted with the dashboard key, through GitHub's dispatch API (hlg/pricealerts.py); every run
+// checks it against 5-minute candles and pushes once per alert when its level is reached. Sending needs a
+// GitHub token on this device (kv 'hlgGhToken') with Actions: Read and write on this repo, nothing more.
+function mkAlert(id,v){const n=CH.bars.length,last=n?CH.bars[n-1].c:v;return {k:`${id}.${Date.now().toString(36)}`,dir:v>=last?'up':'down',t:Date.now()}}
+function alertsAll(){const out=[];for(const [coin,ds] of Object.entries(drawStore()))for(const d of ds||[])
+  if(d.type==='h'&&d.alert)out.push({k:d.alert.k,coin,px:d.p[0].v,dir:d.alert.dir,t:d.alert.t,id:d.id});return out}
+const firedMap=()=>new Map(((D&&D.price_alerts&&D.price_alerts.fired)||[]).map(f=>[f.k,f]));
+function alertWire(){const fired=firedMap();
+  return alertsAll().filter(a=>!fired.has(a.k)).map(({k,coin,px,dir,t})=>({k,coin,px,dir,t})).sort((a,b)=>a.k<b.k?-1:a.k>b.k?1:0)}
+async function sha8(s){const h=new Uint8Array(await crypto.subtle.digest('SHA-256',enc.encode(s)));return [...h.slice(0,8)].map(b=>b.toString(16).padStart(2,'0')).join('')}
+const b64e=u=>btoa(String.fromCharCode(...u));
+// the same envelope as hlg/vault.py's seal(): AES-256-GCM under the dashboard key, AAD = the name
+async function sealFor(obj,name){const iv=crypto.getRandomValues(new Uint8Array(12));
+  const ct=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:enc.encode(name)},KEY0,enc.encode(JSON.stringify(obj))));
+  return {v:1,alg:'AES-256-GCM',kdf:'PBKDF2-SHA256',iter:ENV0.iter,salt:ENV0.salt,iv:b64e(iv),ct:b64e(ct)}}
+const GH_ERR={401:'GitHub rejected the token (expired or revoked?)',403:"the token can't start workflows: it needs Actions: Read and write",
+  404:"GitHub can't find the workflow: check the token's repository access",422:"the monitor on GitHub doesn't take price alerts yet"};
+let syncT=null,syncing=false;
+function alertSyncSoon(){clearTimeout(syncT);syncing=true;renderAlertPanel();syncT=setTimeout(()=>alertSync(false),1500)}
+async function alertSync(force){try{await alertSync1(force)}finally{syncing=false;renderAlertPanel()}}
+async function alertSync1(force){
+  const list=alertWire(),h=await sha8(JSON.stringify(list)),S=kv('hlgAlertSync')||{},srv=D&&D.price_alerts&&D.price_alerts.h;
+  const need=srv?srv!==h:list.length>0;
+  const waiting=S.h===h&&!S.err&&Date.now()-(S.t||0)<10*60e3;     // sent; the monitor's run publishes in a minute or two
+  if(!force&&(!need||waiting)){renderAlertPanel();return}
+  const tok=kv('hlgGhToken'),repo=window.HLG_REPO;
+  if(!tok||!repo||!KEY0||!ENV0){renderAlertPanel();return}
+  let env;try{env=await sealFor({h,list},'price_alerts.json')}
+  catch(e){kv('hlgAlertSync',{...S,err:'rekey'});renderAlertPanel();return}     // a key saved before this feature can only decrypt
+  let err=null;
+  try{const r=await fetch(`https://api.github.com/repos/${repo}/actions/workflows/monitor.yml/dispatches`,{method:'POST',
+      headers:{Authorization:'Bearer '+tok,Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28','Content-Type':'application/json'},
+      body:JSON.stringify({ref:'main',inputs:{price_alerts:JSON.stringify(env)}})});
+    if(r.status!==204)err=GH_ERR[r.status]||`GitHub answered HTTP ${r.status}`}
+  catch(e){err='offline: it will try again'}
+  kv('hlgAlertSync',{h,t:Date.now(),err,n:list.length});renderAlertPanel()}
+function alertDelete(coin,id){const s=drawStore();s[coin]=(s[coin]||[]).filter(d=>d.id!==id);if(!s[coin].length)delete s[coin];kv('hlgDraw',s);
+  if(coin===CH.coin){if(CH.sel===id)CH.sel=null;drawRestore()}renderAlertPanel();if(D)renderFav(D);alertSyncSoon()}
+function renderAlertPanel(){
+  const el=$('#chal'),ae=document.activeElement;
+  if(!el||(ae&&ae.tagName==='INPUT'&&el.contains(ae)))return;      // never wipe a half-typed token or passphrase
+  const fired=firedMap(),all=alertsAll(),armed=all.filter(a=>!fired.has(a.k));
+  $('#chalcount').textContent=armed.length?`${armed.length} armed`:'';
+  const S=kv('hlgAlertSync')||{},tok=kv('hlgGhToken'),P=(D&&D.price_alerts)||{};
+  let st;
+  if(!ENV0)st=`<p class="desc">Background alerts need the encrypted dashboard, and this one isn't. Alert lines still show on the chart.</p>`;
+  else if(!window.HLG_REPO)st=`<p class="desc">Background alerts switch on after the monitor's next run publishes where to send them.</p>`;
+  else if(!tok)st=`<div class="alsetup"><p><b>Get a push when a level is hit, with the app closed.</b> The monitor checks your levels on every run (about every 15 minutes, wicks between runs included) and pushes once per alert. This device sends it your levels encrypted with your dashboard key, by starting the monitor through GitHub. That needs a GitHub token saved here:</p>`
+      +`<ol><li>Open <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">GitHub → Fine-grained tokens → Generate new token</a>.</li>`
+      +`<li><b>Repository access:</b> only <code>${esc(window.HLG_REPO.split('/')[1]||'hl-guardrails')}</code>. <b>Permissions:</b> Actions → Read and write. Nothing else.</li>`
+      +`<li>Paste it below. It stays on this device. Anyone holding it could start or cancel this workflow, nothing more; revoke it on GitHub any time.</li></ol>`
+      +`<form id="altok" class="alform"><input id="altokin" type="password" autocomplete="off" placeholder="github_pat_…" aria-label="GitHub token"><button class="primary">Save</button></form></div>`;
+  else if(S.err==='rekey')st=`<div class="alsetup"><p>To encrypt alerts, this device needs your passphrase once more (the key saved here predates alerts and can only decrypt).</p>`
+      +`<form id="alkey" class="alform"><input type="text" name="username" autocomplete="username" value="hl-guardrails" hidden><input id="alkeyin" type="password" autocomplete="current-password" placeholder="Passphrase" aria-label="Passphrase"><button class="primary">Unlock alerts</button></form><p class="neg" id="alkeymsg"></p></div>`;
+  else{
+    const mine=alertWire(),ok=P.h&&S.h===P.h&&(S.n===mine.length);
+    st=`<p class="alst">${syncing?'Sending your changes…':S.err?`<span class="neg">⚠ Not sent: ${esc(S.err)}.</span>`
+        :ok||(P.h&&!mine.length&&!P.active)?`<span class="pos">✓</span> The monitor has ${P.active?`your ${P.active} alert${P.active>1?'s':''}`:'your list (empty)'}${P.synced?`, synced ${ago(P.synced)}`:''}. It checks them every run and pushes when one is hit.`
+        :S.t&&S.h&&!S.err?`Sent ${ago(S.t)}; waiting for the monitor's run to confirm.`
+        :mine.length?'Not sent yet.':'Background alerts are on. Add an alert line to use them.'}</p>`
+      +`<div class="alacts"><button data-alact="send">Send now</button><button class="ghost" data-alact="untoken">Remove token</button></div>`}
+  const rows=all.sort((a,b)=>a.coin<b.coin?-1:a.coin>b.coin?1:a.px-b.px).map(a=>{const f=fired.get(a.k);
+    return `<div class="alrow${f?' hit':''}"><button class="ghost" data-alcoin="${attr(a.coin)}" title="Chart ${attr(rname(a.coin))}">${esc(rname(a.coin))}</button>`
+      +`<span>${a.dir==='up'?'↑ rises to':'↓ falls to'} <b>${fmt(a.px,sig(a.px))}</b></span>`
+      +`<span class="mut">${f?`✓ hit ${ago(f.hit_t)}`:'armed'}</span>`
+      +`<button class="ghost favx" data-aldel="${attr(a.coin)}|${attr(a.id)}" aria-label="Delete this alert line" title="Delete this alert line">×</button></div>`}).join('');
+  el.innerHTML=st+(rows||`<p class="desc">No alerts. Pick <b>🔔 Alert</b> in the toolbar and tap a price, or select a horizontal line and tap <b>🔔 Add alert</b>.</p>`)}
+$('#chal').addEventListener('click',e=>{
+  const c=e.target.closest('[data-alcoin]');if(c){if(c.dataset.alcoin!==CH.coin)chartPick(c.dataset.alcoin);return}
+  const x=e.target.closest('[data-aldel]');if(x){const [coin,id]=x.dataset.aldel.split('|');alertDelete(coin,id);return}
+  const a=e.target.closest('[data-alact]');if(!a)return;
+  if(a.dataset.alact==='send')alertSync(true);
+  if(a.dataset.alact==='untoken'&&confirm('Remove the GitHub token from this device? Alerts already sent keep working until you change them.')){localStorage.removeItem('hlgGhToken');renderAlertPanel()}});
+$('#chal').addEventListener('submit',async e=>{e.preventDefault();
+  if(e.target.id==='altok'){const v=$('#altokin').value.trim();if(!v)return;kv('hlgGhToken',v);$('#altokin').value='';document.activeElement.blur();alertSync(false)}
+  if(e.target.id==='alkey'){const v=$('#alkeyin').value;if(!v||!ENV0)return;
+    try{const key=await deriveKey(v,ENV0);await unseal(ENV0,key,'alerts.json');await saveKey(key,ENV0.salt);KEY0=key;
+      $('#alkeyin').value='';document.activeElement.blur();const S=kv('hlgAlertSync')||{};kv('hlgAlertSync',{...S,err:null});alertSync(true)}
+    catch(err){$('#alkeymsg').textContent='Wrong passphrase.'}}});
 
 function showTab(k,fromUser){
   for(const b of document.querySelectorAll('.tab'))b.setAttribute('aria-selected',String(b.dataset.tab===k));

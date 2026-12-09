@@ -4,6 +4,18 @@ Dates are UTC. For the details and reasoning, see the commit messages.
 
 ## 2026-12-09
 
+- **Favorites.**
+  - **Starring:** ☆ Favorite on the chart, or add any Hyperliquid market by name on the new Favorites card (Technical tab).
+  - **The card:** live price and 24h (straight from Hyperliquid), 3-month return and theme (from the radar), your nearest price alert and its distance, and the recent alerts hit. Tap a row to chart it.
+  - Favorites lead the chart's coin list, after held coins. They're kept on this device.
+- **Price alerts from the chart.**
+  - **Setting one:** the 🔔 Alert tool places an alert line; any horizontal line can be switched to one (🔔 Add alert). A line is amber with a bell while armed, and grey with "✓ hit" once hit, ready to re-arm.
+  - **With the app closed:** the device sends the list to the monitor, encrypted with the dashboard key, as an input to a workflow run it starts through GitHub's dispatch API. This needs a fine-grained token on the device with Actions: Read and write on this repo only; the setup is in the chart's *Price alerts* panel.
+  - **Checking:** every run checks the armed alerts against 5-minute candles since the last check, so wicks between runs count, and pushes once per alert.
+  - **Confirmation:** the panel shows when the monitor has the latest list, and resends an unconfirmed change after 10 minutes.
+  - **Logs:** counts only (`hlg/pricealerts.py`).
+  - **Re-unlock:** a newly unlocked device's key can now encrypt as well as decrypt. A device unlocked earlier asks for the passphrase once, when it first sends alerts.
+  - Service worker cache hlg-v50.
 - **Market radar (Macro tab): which themes and markets are leading.** Watch-only.
   - **Coverage:** every liquid Hyperliquid market, main dex and xyz, about 120 today, with no hand-kept list. A new listing appears by itself once it trades $2M a day with $0.5M open.
   - **Themes:** 15, from AI chips, memory, AI data centres and big tech through crypto stocks, metals, energy, DeFi, crypto AI and memecoins. They're defined in `config.yaml` → `radar.themes`.

@@ -23,6 +23,10 @@ on:
         description: "Restore the state from the backup of this run id (docs/operations.md); leave empty normally"
         type: string
         default: ""
+      price_alerts:
+        description: "Set by the dashboard: your chart's price alerts, encrypted with the dashboard key (hlg/pricealerts.py)"
+        type: string
+        default: ""
   push:
     branches: [main]
 
@@ -84,6 +88,8 @@ jobs:
           PUSH_SUBSCRIPTIONS: ${{ secrets.PUSH_SUBSCRIPTIONS }}
           HLG_TEST_PUSH: ${{ inputs.test_push }}
           HLG_FORCE_DIGEST: ${{ inputs.force_digest }}
+          # ciphertext from the dashboard, passed through the environment (never spliced into a script)
+          HLG_PRICE_ALERTS: ${{ inputs.price_alerts }}
           # set only on a restore run: read the previous state from the downloaded backup, not the site
           HLG_PREV_DIR: ${{ inputs.restore_from_run != '' && 'prev' || '' }}
           # Daily macro brief (hlg.digest). Optional: either key works (OpenRouter preferred when both
@@ -101,6 +107,8 @@ jobs:
           if [ -n "${{ vars.VAPID_PUBLIC_KEY }}" ]; then
             echo "window.VAPID_PUBLIC_KEY='${{ vars.VAPID_PUBLIC_KEY }}';" > site/config.js
           fi
+          # where the dashboard sends price alert changes (the dispatch API); public, not a secret
+          echo "window.HLG_REPO='${{ github.repository }}';" >> site/config.js
       - uses: actions/configure-pages@v6
         with:
           enablement: true

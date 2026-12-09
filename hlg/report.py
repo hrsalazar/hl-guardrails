@@ -26,7 +26,7 @@ import requests
 from cryptography.exceptions import InvalidTag
 
 from . import (account, bearcheck, behavior, cascade_watch, digest, events, execution, guardrails, journal,
-               liqmap, liquidations, market, market_state, radar, scanner, sentiment, universe, vault)
+               liqmap, liquidations, market, market_state, pricealerts, radar, scanner, sentiment, universe, vault)
 
 # README "Discipline aids": if-then plans (implementation intentions) shown in the Now card and the
 # urge check. Overridable in config.yaml -> discipline; written as the trader's own rules.
@@ -303,6 +303,18 @@ def main():
     gn, sn, en = Notifier(cfg), Notifier(cfg), Notifier(cfg)
     guardrails.run_once(cfg, inf, gn, state)
     rows = scanner.run_once(cfg, inf, sn, state)
+    # Your chart's price alerts (hlg.pricealerts): a new list arrives encrypted as this run's input when
+    # you change one on the dashboard; every run checks the armed ones. Counts only in the log.
+    price_hits = []
+    try:
+        got = pricealerts.ingest(os.environ.get("HLG_PRICE_ALERTS"), vlt, state, now_ms)
+        price_hits = pricealerts.check(state, now_ms, pricealerts.candles_since(scanner.post, inf))
+        pa = pricealerts.payload(state)
+        if got is not None or pa["active"] or price_hits:
+            log.info("price alerts: %s%d armed, %d hit", f"{got} received, " if got is not None else "", pa["active"],
+                     len(price_hits), extra={"safe": True})
+    except Exception as e:  # noqa: BLE001 - never fails the run
+        log.error("price alerts failed: %s", type(e).__name__)
 
     acct, st = account.load(inf, cfg["account"])
     positions = [
@@ -317,6 +329,7 @@ def main():
     alerts, ended = lifecycle.build([("guardrail", gn), ("scanner", sn), ("event", en)], prev, now_ms, px_by_coin)
     # push = the alert's own flag (funding carry and already-held breakouts are dashboard-only)
     new = [a for a in alerts if a["new"] and a["push"]]
+    new += [{"key": f"price:{h['k']}", "text": pricealerts.text(h)} for h in price_hits]
 
     for r in rows:
         for k, v in list(r.items()):
@@ -382,6 +395,7 @@ def main():
         "tradfi": {"rows": tradfi_rows, "dropped": tradfi_dropped},
         # which themes and markets lead (hlg.radar): watch-only, from what's been measured so far today
         "radar": radar.build(state, ctx, RD, now_ms, _allowed(cfg)) if RD["enabled"] else None,
+        "price_alerts": pricealerts.payload(state),
         "liquidations": liq,
         "rules": cfg["rules"],
         # live record of every breakout signal under the strategy's rules (hlg.journal)

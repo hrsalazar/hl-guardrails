@@ -2,6 +2,7 @@
 
 Hyperliquid is faked: candleSnapshot is served from a deterministic random walk per coin and interval, and
 the candle WebSocket is faked as open but silent, so the polling fallback runs (both waits shortened)."""
+import base64
 import json
 import math
 import random
@@ -11,8 +12,10 @@ import pandas as pd
 import pytest
 from playwright.sync_api import expect
 
+from hlg import vault
 from hlg.scanner import atr, ema
 
+from . import fixtures as F
 from .conftest import url
 
 PHONE = {"width": 390, "height": 844}
@@ -49,6 +52,11 @@ class FakeHL:
 
     def route(self, route):
         body = json.loads(route.request.post_data or "{}")
+        if body.get("type") == "metaAndAssetCtxs":                   # the Favorites card's live prices
+            names = ["xyz:GOLD", "xyz:NVDA"] if body.get("dex") == "xyz" else ["BTC", "ETH", "SOL"]
+            ctx = [{"markPx": f"{1000.0 * (i + 1):.1f}", "prevDayPx": f"{990.0 * (i + 1):.1f}"} for i in range(len(names))]
+            return route.fulfill(status=200, content_type="application/json", headers={"Access-Control-Allow-Origin": "*"},
+                                 body=json.dumps([{"universe": [{"name": n} for n in names]}, ctx]))
         if body.get("type") != "candleSnapshot":
             return route.fulfill(status=200, content_type="application/json", body="[]")
         req = body["req"]
@@ -302,7 +310,7 @@ def test_the_toolbar_can_be_reordered_and_tools_removed_and_it_is_remembered(pag
     _drag(page, tb["x"] + tb["width"] / 2, tb["y"] + tb["height"] / 2, hb["x"] + 4, hb["y"] + hb["height"] / 2)
     tools.get_by_role("button", name="Done").click()
     order = page.evaluate("[...document.querySelectorAll('#chtools button[data-tool]')].map(b=>b.dataset.tool)")
-    assert order == ["cursor", "trend", "h"]
+    assert order == ["cursor", "trend", "h", "alert"]
     page.reload()
     expect(page.locator("#chtrig")).to_be_visible()
     assert page.evaluate("[...document.querySelectorAll('#chtools button[data-tool]')].map(b=>b.dataset.tool)") == order
@@ -417,3 +425,143 @@ def test_tapping_a_market_on_the_radar_opens_it_on_the_chart(page, base_url, hl)
     expect(page.locator("#chcoins button[aria-pressed='true']")).to_have_text("MRNA")
     expect(page.locator("#chtrig")).to_be_visible()
     assert ("xyz:MRNA", "1d") in hl.requests or any(c == "xyz:MRNA" for c, _ in hl.requests)
+
+
+
+# ---------------------------------------------------------------------- favorites and price alerts
+def test_a_starred_market_leads_the_chart_list_and_shows_on_the_favorites_card(page, base_url, hl):
+    open_chart(page, base_url)
+    coin = page.evaluate("CH.coin")
+    page.locator("#chfav").click()
+    expect(page.locator("#chfav")).to_have_text("★ Favorite")
+    expect(page.locator("#chcoins button[aria-pressed='true']")).to_contain_text("★")
+    page.locator('.tab[data-tab="tech"]').click()
+    row = page.locator("#fav tr.favrow")
+    expect(row).to_have_count(1)
+    expect(row.first).to_contain_text(coin.replace("xyz:", ""))
+    page.locator("#favin").fill("gold")                                  # by name, any case, xyz: optional
+    page.locator("#favadd button").click()
+    expect(row).to_have_count(2)
+    expect(page.locator("#fav tr.favrow", has_text="GOLD")).to_contain_text("1,000")     # live from HL
+    expect(page.locator("#fav tr.favrow", has_text="GOLD")).to_contain_text("+1.01%")
+    page.locator("#favin").fill("NOSUCHCOIN")
+    page.locator("#favadd button").click()
+    expect(page.locator("#favmsg")).to_contain_text("isn't a Hyperliquid market")
+    page.reload()
+    expect(page.locator("#fav tr.favrow")).to_have_count(2)              # kept on this device
+    page.locator("#fav tr.favrow", has_text="GOLD").locator("[data-unfav]").click()
+    expect(page.locator("#fav tr.favrow")).to_have_count(1)
+    page.locator("#fav tr.favrow").first.click()                         # a row opens its chart
+    expect(page.locator("#pane-chart")).to_be_visible()
+
+
+def test_the_alert_tool_places_an_armed_line_with_its_direction(page, base_url, hl):
+    open_chart(page, base_url)
+    _draw(page, "alert", (0.5, 0.15))                                    # high on the chart: above the price
+    d = page.evaluate("drawings()[0]")
+    assert d["type"] == "h" and d["alert"]["dir"] == "up"
+    assert page.evaluate("CH.candles.priceLines?CH.candles.priceLines().length:CH.hlines.size") >= 1
+    expect(page.locator("#chtools [data-act='bell']")).to_have_text("🔕 Remove alert")     # it's selected
+    page.locator("#chalerts summary").click()
+    expect(page.locator("#chal .alrow")).to_contain_text("↑ rises to")
+    expect(page.locator("#chal")).to_contain_text("need the encrypted dashboard")         # plaintext preview
+    # a plain horizontal line gets an alert from the toolbar, and loses it again
+    _draw(page, "h", (0.5, 0.85))
+    page.locator("#chtools [data-act='bell']").click()
+    lines = page.evaluate("drawings()")
+    assert lines[1]["alert"]["dir"] == "down"
+    page.locator("#chtools [data-act='bell']").click()
+    assert "alert" not in page.evaluate("drawings()")[1]
+
+
+def test_a_hit_alert_shows_as_hit_and_can_be_re_armed(page, base_url, hl):
+    open_chart(page, base_url)
+    _draw(page, "alert", (0.5, 0.15))
+    k = page.evaluate("drawings()[0].alert.k")
+    page.evaluate("""k=>{D.price_alerts={h:'x',active:0,fired:[{k,coin:CH.coin,px:drawings()[0].p[0].v,dir:'up',hit_t:Date.now()-3600e3,last:1}]};
+        drawRestore();renderFav(D)}""", k)
+    page.locator("#chalerts summary").click()
+    expect(page.locator("#chal .alrow.hit")).to_contain_text("✓ hit 1h ago")
+    expect(page.locator("#chtools [data-act='bell']")).to_have_text("🔔 Re-arm alert")
+    page.locator("#chtools [data-act='bell']").click()
+    assert page.evaluate("drawings()[0].alert.k") != k                   # a new alert, armed again
+    page.locator('.tab[data-tab="tech"]').click()
+    expect(page.locator("#fav")).to_contain_text("Recent price alerts")
+
+
+def _unlock_with_github(page, base_url, captured, status=204):
+    page.add_init_script("window.HLG_REPO='me/hl-guardrails'")
+
+    def gh(route):
+        captured.append({"url": route.request.url, "auth": route.request.headers.get("authorization"),
+                         "body": json.loads(route.request.post_data or "{}")})
+        route.fulfill(status=status, headers={"Access-Control-Allow-Origin": "*"}, body="")
+    page.route("https://api.github.com/**", gh)
+    page.goto(url(base_url, "crypt"))
+    page.locator("#pass").fill(F.PASSPHRASE)
+    page.locator("#unlockbtn").click()
+    expect(page.locator("#app")).to_be_visible()
+    page.locator('.tab[data-tab="chart"]').click()
+    expect(page.locator("#chtrig")).to_be_visible()
+
+
+def _opened(captured):
+    env = json.loads(captured[-1]["body"]["inputs"]["price_alerts"])
+    return vault.Vault(F.PASSPHRASE, base64.b64decode(env["salt"])).unseal(env, "price_alerts.json")
+
+
+def test_alerts_reach_the_monitor_encrypted_with_the_dashboard_key(page, base_url, hl):
+    captured = []
+    _unlock_with_github(page, base_url, captured)
+    page.locator("#chalerts summary").click()
+    expect(page.locator("#chal")).to_contain_text("Fine-grained tokens")
+    page.locator("#altokin").fill("github_pat_test_only")
+    page.locator("#altok button").click()
+    expect(page.locator("#chal")).to_contain_text("Background alerts are on")
+    assert captured == []                                                # nothing to send yet
+    _draw(page, "alert", (0.5, 0.15))
+    expect(page.locator("#chal")).to_contain_text("waiting for the monitor", timeout=10_000)
+    assert captured[-1]["url"] == "https://api.github.com/repos/me/hl-guardrails/actions/workflows/monitor.yml/dispatches"
+    assert captured[-1]["auth"] == "Bearer github_pat_test_only" and captured[-1]["body"]["ref"] == "main"
+    assert "px" not in captured[-1]["body"]["inputs"]["price_alerts"]    # ciphertext only on the wire
+    got = _opened(captured)
+    d = page.evaluate("drawings()[0]")
+    assert got["list"] == [{"k": d["alert"]["k"], "coin": page.evaluate("CH.coin"), "px": d["p"][0]["v"], "dir": "up", "t": d["alert"]["t"]}]
+    # the monitor confirms (its published hash matches): the panel says so
+    page.evaluate("h=>{D.price_alerts={h,active:1,synced:Date.now(),fired:[]};renderAlertPanel()}", got["h"])
+    expect(page.locator("#chal")).to_contain_text("The monitor has your 1 alert")
+    # deleting the line sends the shorter list
+    page.locator("#chal [data-aldel]").click()
+    expect(page.locator("#chal")).to_contain_text("Sending your changes")
+    expect(page.locator("#chal")).to_contain_text("waiting for the monitor", timeout=10_000)
+    assert len(captured) == 2 and _opened(captured)["list"] == []
+
+
+def test_a_key_saved_before_alerts_asks_for_the_passphrase_once_then_sends(page, base_url, hl):
+    captured = []
+    _unlock_with_github(page, base_url, captured)
+    page.evaluate("kv('hlgGhToken','github_pat_test_only')")
+    # an old key could only decrypt
+    page.evaluate("""async p=>{const base=await crypto.subtle.importKey('raw',enc.encode(p),'PBKDF2',false,['deriveKey']);
+        KEY0=await crypto.subtle.deriveKey({name:'PBKDF2',salt:b64(ENV0.salt),iterations:ENV0.iter,hash:'SHA-256'},base,
+          {name:'AES-GCM',length:256},false,['decrypt'])}""", F.PASSPHRASE)
+    page.locator("#chalerts summary").click()
+    _draw(page, "alert", (0.5, 0.85))
+    expect(page.locator("#alkeyin")).to_be_visible(timeout=10_000)
+    assert captured == []
+    page.locator("#alkeyin").fill("wrong")
+    page.locator("#alkey button").click()
+    expect(page.locator("#alkeymsg")).to_have_text("Wrong passphrase.")
+    page.locator("#alkeyin").fill(F.PASSPHRASE)
+    page.locator("#alkey button").click()
+    expect(page.locator("#chal")).to_contain_text("waiting for the monitor", timeout=15_000)
+    assert _opened(captured)["list"][0]["dir"] == "down"
+
+
+def test_a_rejected_token_is_explained(page, base_url, hl):
+    captured = []
+    _unlock_with_github(page, base_url, captured, status=403)
+    page.evaluate("kv('hlgGhToken','github_pat_test_only')")
+    page.locator("#chalerts summary").click()
+    _draw(page, "alert", (0.5, 0.15))
+    expect(page.locator("#chal")).to_contain_text("it needs Actions: Read and write", timeout=10_000)
