@@ -2776,6 +2776,11 @@ const b64e=u=>btoa(String.fromCharCode(...u));
 async function sealFor(obj,name){const iv=crypto.getRandomValues(new Uint8Array(12));
   const ct=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:enc.encode(name)},KEY0,enc.encode(JSON.stringify(obj))));
   return {v:1,alg:'AES-256-GCM',kdf:'PBKDF2-SHA256',iter:ENV0.iter,salt:ENV0.salt,iv:b64e(iv),ct:b64e(ct)}}
+// The repo to start the monitor in: config.js says (set by CI), and failing that the site's own address --
+// <owner>.github.io/<repo>/ -- so a phone holding an older cached config.js still knows where to send.
+function repoFrom(href){try{const u=new URL(href),m=u.hostname.match(/^([a-z0-9-]+)\.github\.io$/i),seg=u.pathname.split('/').filter(Boolean)[0];
+  return m&&seg&&!/\.html?$/.test(seg)?`${m[1]}/${seg}`:null}catch(e){return null}}
+const ghRepo=()=>window.HLG_REPO||repoFrom(location.href);
 const GH_ERR={401:'GitHub rejected the token (expired or revoked?)',403:"the token can't start workflows: it needs Actions: Read and write",
   404:"GitHub can't find the workflow: check the token's repository access",422:"the monitor on GitHub doesn't take price alerts yet"};
 let syncT=null,syncing=false;
@@ -2786,7 +2791,7 @@ async function alertSync1(force){
   const need=srv?srv!==h:list.length>0;
   const waiting=S.h===h&&!S.err&&Date.now()-(S.t||0)<10*60e3;     // sent; the monitor's run publishes in a minute or two
   if(!force&&(!need||waiting)){renderAlertPanel();return}
-  const tok=kv('hlgGhToken'),repo=window.HLG_REPO;
+  const tok=kv('hlgGhToken'),repo=ghRepo();
   if(!tok||!repo||!KEY0||!ENV0){renderAlertPanel();return}
   let env;try{env=await sealFor({h,list},'price_alerts.json')}
   catch(e){kv('hlgAlertSync',{...S,err:'rekey'});renderAlertPanel();return}     // a key saved before this feature can only decrypt
@@ -2807,10 +2812,10 @@ function renderAlertPanel(){
   const S=kv('hlgAlertSync')||{},tok=kv('hlgGhToken'),P=(D&&D.price_alerts)||{};
   let st;
   if(!ENV0)st=`<p class="desc">Background alerts need the encrypted dashboard, and this one isn't. Alert lines still show on the chart.</p>`;
-  else if(!window.HLG_REPO)st=`<p class="desc">Background alerts switch on after the monitor's next run publishes where to send them.</p>`;
+  else if(!ghRepo())st=`<p class="desc">Background alerts can't tell which GitHub repo this dashboard comes from: reopen the app once the monitor has run again.</p>`;
   else if(!tok)st=`<div class="alsetup"><p><b>Get a push when a level is hit, with the app closed.</b> The monitor checks your levels on every run (about every 15 minutes, wicks between runs included) and pushes once per alert. This device sends it your levels encrypted with your dashboard key, by starting the monitor through GitHub. That needs a GitHub token saved here:</p>`
       +`<ol><li>Open <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">GitHub → Fine-grained tokens → Generate new token</a>.</li>`
-      +`<li><b>Repository access:</b> only <code>${esc(window.HLG_REPO.split('/')[1]||'hl-guardrails')}</code>. <b>Permissions:</b> Actions → Read and write. Nothing else.</li>`
+      +`<li><b>Repository access:</b> only <code>${esc(ghRepo().split('/')[1]||'hl-guardrails')}</code>. <b>Permissions:</b> Actions → Read and write. Nothing else.</li>`
       +`<li>Paste it below. It stays on this device. Anyone holding it could start or cancel this workflow, nothing more; revoke it on GitHub any time.</li></ol>`
       +`<form id="altok" class="alform"><input id="altokin" type="password" autocomplete="off" placeholder="github_pat_…" aria-label="GitHub token"><button class="primary">Save</button></form></div>`;
   else if(S.err==='rekey')st=`<div class="alsetup"><p>To encrypt alerts, this device needs your passphrase once more (the key saved here predates alerts and can only decrypt).</p>`

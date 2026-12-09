@@ -565,3 +565,10 @@ def test_a_rejected_token_is_explained(page, base_url, hl):
     page.locator("#chalerts summary").click()
     _draw(page, "alert", (0.5, 0.15))
     expect(page.locator("#chal")).to_contain_text("it needs Actions: Read and write", timeout=10_000)
+
+
+def test_the_repo_comes_from_the_sites_own_address_when_config_js_is_stale(page, base_url):
+    page.goto(url(base_url, "full"))
+    cases = page.evaluate("""[repoFrom('https://hrsalazar.github.io/hl-guardrails/'), repoFrom('https://hrsalazar.github.io/hl-guardrails/index.html'),
+        repoFrom('https://hrsalazar.github.io/index.html'), repoFrom('http://127.0.0.1:8000/full/index.html'), repoFrom('https://evil.example/x/')]""")
+    assert cases == ["hrsalazar/hl-guardrails", "hrsalazar/hl-guardrails", None, None, None]

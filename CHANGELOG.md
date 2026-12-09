@@ -16,6 +16,7 @@ Dates are UTC. For the details and reasoning, see the commit messages.
   - **Logs:** counts only (`hlg/pricealerts.py`).
   - **Re-unlock:** a newly unlocked device's key can now encrypt as well as decrypt. A device unlocked earlier asks for the passphrase once, when it first sends alerts.
   - Service worker cache hlg-v50.
+- **Fix: the Price alerts panel showed no GitHub setup link** on a phone holding an older cached `config.js` (which now names the repo). The repo is now also worked out from the site's own address, `<owner>.github.io/<repo>`. Service worker cache hlg-v51.
 - **Market radar (Macro tab): which themes and markets are leading.** Watch-only.
   - **Coverage:** every liquid Hyperliquid market, main dex and xyz, about 120 today, with no hand-kept list. A new listing appears by itself once it trades $2M a day with $0.5M open.
   - **Themes:** 15, from AI chips, memory, AI data centres and big tech through crypto stocks, metals, energy, DeFi, crypto AI and memecoins. They're defined in `config.yaml` → `radar.themes`.
