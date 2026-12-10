@@ -656,3 +656,164 @@ def test_coming_back_to_the_chart_keeps_its_history_and_view(page, base_url, hl)
     page.wait_for_timeout(500)
     assert page.evaluate("CH.bars[0].t") == first and page.evaluate("CH.bars.length") >= n
     assert abs(_range(page)["from"] - r["from"]) < 1
+
+
+# ---------------------------------------------------------------------- styles, keyboard, history, indicators
+def _d(page, i=0):
+    return page.evaluate(f"drawings()[{i}]")
+
+
+def test_a_selected_drawing_gets_a_style_bar_and_its_styles_apply(page, base_url, hl):
+    open_chart(page, base_url)
+    _draw(page, "trend", (0.3, 0.7), (0.5, 0.5))
+    bar = page.locator("#chstyle")
+    expect(bar).to_be_visible()
+    bar.locator("[data-pop='c']").click()
+    bar.locator("[data-c='#f23645']").click()
+    bar.locator("select[data-st='w']").select_option("4")
+    bar.locator("select[data-st='ls']").select_option("2")
+    bar.locator("select[data-st='ext']").select_option("right")
+    bar.locator("input[data-st='txt']").fill("support")
+    st = _d(page)["st"]
+    assert st == {"c": "#f23645", "w": 4, "ls": 2, "ext": "right", "txt": "support"}
+    # the extension is part of the line: a tap on it, well past the second point, selects it
+    hit = page.evaluate("""(()=>{const [a,b]=xyOf(drawings()[0]),x=b[0]+80,y=a[1]+(b[1]-a[1])*(x-a[0])/(b[0]-a[0]);
+        return hitTest(x,y)&&hitTest(x,y).id})()""")
+    assert hit == _d(page)["id"]
+    # one undo step for the typing
+    page.locator("#chhint").click()
+    page.keyboard.press("Control+z")
+    assert "txt" not in _d(page)["st"]
+    # a horizontal line's colour, style and text reach its price line
+    _draw(page, "h", (0.5, 0.2))
+    bar.locator("[data-pop='c']").click()
+    bar.locator("[data-c='#4caf50']").click()
+    bar.locator("select[data-st='ls']").select_option("1")
+    bar.locator("input[data-st='txt']").fill("TP1")
+    o = page.evaluate("CH.hlines.get(drawings()[1].id).options()")
+    assert (o["color"], o["lineStyle"], o["title"]) == ("#4caf50", 1, "TP1")
+    expect(bar.locator("select[data-st='ext']")).to_have_count(0)        # nothing to extend on a horizontal line
+
+
+def test_fib_levels_can_be_recoloured_turned_off_added_and_made_the_default(page, base_url, hl):
+    open_chart(page, base_url)
+    _draw(page, "fib", (0.3, 0.8), (0.6, 0.3))
+    bar = page.locator("#chstyle")
+    bar.locator("[data-sa='levels']").click()
+    bar.locator("input[data-lv='0.786']").uncheck()
+    bar.locator("input[data-lv='1.272']").check()
+    bar.locator("[data-pop='lv:0.618']").click()
+    bar.locator("[data-c='#2962ff']").click()
+    bar.locator("input[data-fo='lbl']").uncheck()
+    lv = {l["r"]: l for l in page.evaluate("fibLevels(drawings()[0])")}
+    assert not lv[0.786]["on"] and lv[1.272]["on"] and lv[0.618]["c"] == "#2962ff" and lv[0.5]["c"] == "#4caf50"
+    assert _d(page)["st"]["lbl"] is False
+    expect(bar.locator(".fibpanel")).to_be_visible()                     # stays open while you work in it
+    # turned-off levels can't be grabbed
+    y786 = page.evaluate("pToY(fibPrice(drawings()[0],.786))")
+    x_mid = page.evaluate("(xyOf(drawings()[0])[0][0]+xyOf(drawings()[0])[1][0])/2")
+    assert page.evaluate(f"hitTest({x_mid},{y786})") is None
+    bar.locator("[data-sa='default']").click()
+    expect(page.locator("#chhint")).to_contain_text("will start with this style")
+    _draw(page, "fib", (0.65, 0.8), (0.9, 0.4))
+    assert _d(page, 1)["st"] == _d(page, 0)["st"]                        # the new fib starts the same
+    page.locator("#chstyle [data-sa='levels']").click()
+    page.locator("#chstyle [data-sa='fibreset']").click()
+    assert all(l["c"] == c for l, c in zip(page.evaluate("fibLevels(drawings()[1])"),
+                                          page.evaluate("FIB_ALL.map(r=>FIB_COL[r])")))
+
+
+def test_arrow_keys_move_the_selected_drawing_and_undo_redo_take_it_back(page, base_url, hl):
+    open_chart(page, base_url)
+    _draw(page, "trend", (0.3, 0.7), (0.5, 0.5))
+    p0 = _d(page)["p"]
+    page.keyboard.press("ArrowRight")
+    page.keyboard.press("ArrowRight")
+    p1 = _d(page)["p"]
+    assert [b["t"] - a["t"] for a, b in zip(p0, p1)] == [2 * 86400, 2 * 86400]
+    pp = page.evaluate("pxPrice()")
+    page.keyboard.press("Shift+ArrowUp")
+    p2 = _d(page)["p"]
+    assert all(math.isclose(b["v"] - a["v"], 10 * pp, rel_tol=1e-6) for a, b in zip(p1, p2))
+    expect(page.locator("#chtools [data-act='undo']")).to_be_enabled()
+    page.keyboard.press("Control+z")                                     # the nudges were one step
+    assert _d(page)["p"] == p0
+    page.keyboard.press("Control+y")
+    assert _d(page)["p"] == p2
+    page.keyboard.press("Delete")
+    assert page.evaluate("drawings().length") == 0
+    page.locator("#chtools [data-act='undo']").click()                   # the toolbar's undo, for phones
+    assert _d(page)["p"] == p2
+    # with nothing selected, left and right scroll the chart by a bar
+    page.keyboard.press("Escape")
+    assert page.evaluate("CH.sel") is None
+    before = _range(page)["from"]
+    page.keyboard.press("ArrowLeft")
+    page.wait_for_function(f"CH.chart.timeScale().getVisibleLogicalRange().from<{before}")
+    assert math.isclose(_range(page)["from"], before - 1, abs_tol=0.01)
+
+
+def test_a_dragged_drawing_is_one_undo_step(page, base_url, hl):
+    open_chart(page, base_url)
+    _draw(page, "trend", (0.2, 0.7), (0.6, 0.3))
+    before = _d(page)["p"]
+    x, y, w, h = pane_box(page)
+    _drag(page, x + w * 0.4, y + h * 0.5, x + w * 0.4 + 60, y + h * 0.5 - 40)
+    assert _d(page)["p"] != before
+    page.keyboard.press("Control+z")
+    assert _d(page)["p"] == before
+
+
+def test_a_locked_drawing_stays_put_and_clone_and_copy_paste_make_copies(page, base_url, hl):
+    open_chart(page, base_url)
+    _draw(page, "trend", (0.2, 0.7), (0.6, 0.3))
+    bar = page.locator("#chstyle")
+    bar.locator("[data-sa='lock']").click()
+    expect(bar.locator("[data-sa='lock']")).to_have_text("🔒 Locked")
+    p = _d(page)["p"]
+    page.keyboard.press("ArrowUp")
+    expect(page.locator("#chhint")).to_contain_text("locked")
+    x, y, w, h = pane_box(page)
+    _drag(page, x + w * 0.4, y + h * 0.5, x + w * 0.4 + 60, y + h * 0.5 - 40)
+    assert _d(page)["p"] == p
+    bar.locator("[data-sa='clone']").click()
+    c = _d(page, 1)
+    assert page.evaluate("CH.sel") == c["id"] and "lock" not in c.get("st", {})          # the copy can move
+    assert [b["t"] - a["t"] for a, b in zip(p, c["p"])] == [5 * 86400, 5 * 86400]
+    page.keyboard.press("Control+c")
+    page.keyboard.press("Control+v")
+    assert page.evaluate("drawings().length") == 3
+
+
+def test_tradingview_shortcuts_pick_tools_and_escape_backs_out(page, base_url, hl):
+    open_chart(page, base_url)
+    page.locator("#chhint").click()
+    for key, mode in (("Alt+t", "trend"), ("Alt+h", "h"), ("Alt+v", "vline"), ("Alt+f", "fib"), ("Alt+Shift+R", "rect"), ("Alt+a", "alert")):
+        page.keyboard.press(key)
+        assert page.evaluate("CH.mode") == mode, key
+    page.keyboard.press("Escape")
+    assert page.evaluate("CH.mode") == "cursor"
+    page.evaluate("CH.chart.timeScale().setVisibleLogicalRange({from:10,to:60})")
+    page.keyboard.press("Alt+r")                                          # back to the latest bars
+    page.wait_for_function("CH.chart.timeScale().getVisibleLogicalRange().to>=CH.bars.length")
+
+
+def test_indicators_can_be_hidden_and_recoloured_and_it_is_remembered(page, base_url, hl):
+    open_chart(page, base_url)
+    page.locator("#chtools [data-act='ind']").click()
+    panel = page.locator("#chind")
+    expect(panel).to_be_visible()
+    panel.locator("input[data-ind='e50']").uncheck()
+    panel.locator("input[data-ind='hi']").uncheck()
+    panel.locator("[data-pop='ind:e20']").click()
+    panel.locator("[data-c='#e91e63']").click()
+    got = page.evaluate("[CH.e50.options().visible,CH.hi.options().visible,!!CH.trig,CH.e20.options().color]")
+    assert got == [False, False, False, "#e91e63"]
+    page.reload()
+    page.locator('.tab[data-tab="chart"]').click()
+    expect(page.locator("#chtrig")).to_be_visible()                       # the legend still gives the level
+    assert page.evaluate("[CH.e50.options().visible,!!CH.trig,CH.e20.options().color]") == [False, False, "#e91e63"]
+    assert page.evaluate("getComputedStyle(document.querySelector('#chlegend')).getPropertyValue('--ie20')").strip() == "#e91e63"
+    page.locator("#chtools [data-act='ind']").click()
+    page.locator("#chind [data-indreset]").click()
+    assert page.evaluate("[CH.e50.options().visible,!!CH.trig]") == [True, True]

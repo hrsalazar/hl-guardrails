@@ -430,8 +430,27 @@ button.tfhead:active{transform:none}
 #chart{position:relative;height:min(62vh,520px);min-height:300px}
 .chlegend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12.5px;color:var(--text-2);margin-top:8px}
 .chlegend .lg::before{content:"";display:inline-block;width:12px;height:3px;border-radius:2px;margin-right:5px;vertical-align:middle}
-.chlegend .e20::before{background:var(--blue)}.chlegend .e50::before{background:var(--violet)}
-.chlegend .hi::before{background:repeating-linear-gradient(90deg,var(--amber) 0 4px,transparent 4px 7px)}
+.chlegend .e20::before{background:var(--ie20,var(--blue))}.chlegend .e50::before{background:var(--ie50,var(--violet))}
+.chlegend .hi::before{background:repeating-linear-gradient(90deg,var(--ihi,var(--amber)) 0 4px,transparent 4px 7px)}
+/* the selected drawing's style bar floats over the chart's top-left, as TradingView's */
+#chstyle{position:absolute;z-index:6;top:6px;left:6px;max-width:calc(100% - 82px);box-shadow:0 4px 16px rgba(0,0,0,.22)}
+.chstyle{display:flex;flex-wrap:wrap;align-items:center;gap:5px;padding:5px 6px;border:1px solid var(--line-2);border-radius:12px;background:var(--surface);font-size:12.5px}
+.chstyle[hidden]{display:none}
+.chind{margin:0 0 6px;gap:8px 12px}
+.chstyle button{padding:4px 9px;font-size:12px}
+.chstyle select,.chstyle input[type=text]{font:inherit;font-size:12px;color:var(--text);background:var(--surface-2);border:1px solid var(--line-2);border-radius:8px;padding:4px 6px}
+.chstyle input[type=text]{width:9em}
+.chstyle button[aria-pressed="true"],.chstyle button[aria-expanded="true"]{background:var(--surface-3);font-weight:600}
+.chstyle .sw{width:22px;height:22px;padding:0;border-radius:6px;background:var(--sw);border:2px solid var(--line-2);flex:none}
+.chstyle .sw.on{outline:2px solid var(--blue);outline-offset:1px}
+.chstyle .sth{font-size:12px;color:var(--muted);font-weight:600}
+.stpop{flex-basis:100%;display:flex;flex-wrap:wrap;gap:5px;align-items:center;padding:6px 2px 2px;border-top:1px solid var(--line)}
+.stpop input[type=color]{width:30px;height:24px;padding:0;border:1px solid var(--line-2);border-radius:6px;background:none}
+.fibpanel{flex-basis:100%;display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:4px 8px;padding:6px 2px 2px;border-top:1px solid var(--line);max-height:46vh;overflow:auto}
+.fibrow{display:flex;align-items:center;gap:5px;font-variant-numeric:tabular-nums}
+.fibopts{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center}
+.indrow{display:inline-flex;align-items:center;gap:6px}
+@media (max-width:600px){.chstyle .tx{display:none}.chstyle input[type=text]{width:7em}#chstyle{max-width:calc(100% - 74px)}}
 .tab{display:inline-flex;align-items:center;gap:7px;transition:background-color .2s,color .2s}
 .tab svg{width:16px;height:16px;flex:none}
 .tab[aria-selected="true"] svg{color:var(--ic)}
@@ -616,7 +635,8 @@ button{transition:background-color .15s,border-color .15s,color .15s,transform .
         <div class="seg" id="chtf" aria-label="Timeframe"><button data-tf="15m">15m</button><button data-tf="1h">1h</button><button data-tf="4h">4h</button><button data-tf="1d">1d</button><button data-tf="1w">1w</button></div></div>
       <div class="chtools" id="chtools" role="toolbar" aria-label="Drawing tools"></div>
       <p id="chhint"></p>
-      <div id="chart"><button id="chdel" hidden aria-label="Remove this drawing" title="Remove this drawing">×</button></div>
+      <div class="chstyle chind" id="chind" hidden role="group" aria-label="Indicators"></div>
+      <div id="chart"><button id="chdel" hidden aria-label="Remove this drawing" title="Remove this drawing">×</button><div class="chstyle" id="chstyle" hidden role="toolbar" aria-label="Style of the selected drawing"></div></div>
       <div class="chlegend" id="chlegend"></div>
       <details class="chalerts" id="chalerts"><summary>🔔 Price alerts <span class="badge" id="chalcount"></span></summary><div id="chal"></div></details>
       <p class="desc" style="margin-top:10px">Live Hyperliquid candles. Blue: EMA20; violet: EMA50; dashed amber steps: the 20-bar high a close has to beat, the breakout trigger as the scanner computes it on closed bars. The forming candle doesn't move the levels until it closes. Your drawings stay on this device. Charts by <a href="https://www.tradingview.com/" target="_blank" rel="noopener noreferrer">TradingView</a> Lightweight Charts™ (Apache-2.0).</p>
@@ -2316,7 +2336,8 @@ function chartTheme(){
     localization:{timeFormatter:t=>new Date(t*1000).toLocaleString([], {weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}}}
 function seriesColors(){
   CH.candles.applyOptions({upColor:cssv('--pos'),downColor:cssv('--neg'),wickUpColor:cssv('--pos'),wickDownColor:cssv('--neg'),borderVisible:false});
-  CH.e20.applyOptions({color:cssv('--blue')});CH.e50.applyOptions({color:cssv('--violet')});CH.hi.applyOptions({color:cssv('--amber')})}
+  for(const k of ['e20','e50','hi'])CH[k].applyOptions({color:indColour(k),visible:ind(k).on});CH.vol.applyOptions({visible:ind('vol').on});
+  const lg=$('#chlegend');if(lg)for(const k of ['e20','e50','hi'])lg.style.setProperty('--i'+k,indColour(k))}
 function chartRetheme(){if(!CH.chart)return;CH.chart.applyOptions(chartTheme());seriesColors();chartRender();drawRestore()}
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change',chartRetheme);
 
@@ -2335,7 +2356,7 @@ function chartInit(el){
   // taps come from pointer events: one path for mouse and touch, and a press that moved more than a few
   // pixels is the chart being panned, never a drawing point.
   let down=null;
-  el.addEventListener('pointerdown',e=>{down=e.target.closest('#chdel')?null:{x:e.clientX,y:e.clientY,t:Date.now()}},true);   // the x isn't a chart tap
+  el.addEventListener('pointerdown',e=>{down=e.target.closest('#chdel,#chstyle')?null:{x:e.clientX,y:e.clientY,t:Date.now()}},true);   // the x and the style bar aren't chart taps
   el.addEventListener('pointerup',e=>{const d0=down;down=null;
     if(!d0||CH.drag||Math.hypot(e.clientX-d0.x,e.clientY-d0.y)>8||Date.now()-d0.t>700)return;
     const r=el.getBoundingClientRect();chartClick({point:{x:e.clientX-r.left,y:e.clientY-r.top}})},true);
@@ -2358,7 +2379,7 @@ function chartRender(){
   CH.hi.setData([...lv.done.map((b,i)=>lv.hi[i]==null?{time:ts(b)}:{time:ts(b),value:lv.hi[i]}),
     ...(lv.forming&&lv.trig!=null?[{time:ts(CH.bars[CH.bars.length-1]),value:lv.trig}]:[])]);
   if(CH.trig){CH.candles.removePriceLine(CH.trig);CH.trig=null}
-  if(lv.trig!=null)CH.trig=CH.candles.createPriceLine({price:lv.trig,color:cssv('--amber'),lineWidth:1,lineStyle:2,axisLabelVisible:true,
+  if(lv.trig!=null&&ind('hi').on)CH.trig=CH.candles.createPriceLine({price:lv.trig,color:indColour('hi'),lineWidth:1,lineStyle:2,axisLabelVisible:true,
     title:LIVE_TF.has(CH.btf)?'breakout':'20-bar high'});
   chartLegend();CH.prim&&CH.prim.update()}
 function chartLegend(hov){
@@ -2485,7 +2506,9 @@ document.addEventListener('visibilitychange',()=>{
 // itself can be reordered, and tools added or removed (kv 'hlgTools').
 const FIB=[0,.236,.382,.5,.618,.786,1,1.618,2.618];
 // TradingView's default fib colours, level by level; the band below each level is its colour, faint
-const FIB_COL={0:'#787b86',.236:'#f23645',.382:'#ff9800',.5:'#4caf50',.618:'#089981',.786:'#00bcd4',1:'#787b86',1.618:'#2962ff',2.618:'#f23645'};
+const FIB_COL={0:'#787b86',.236:'#f23645',.382:'#ff9800',.5:'#4caf50',.618:'#089981',.786:'#00bcd4',1:'#787b86',1.618:'#2962ff',2.618:'#f23645',
+  .886:'#00bcd4',1.272:'#9c27b0',1.414:'#e91e63',2:'#ff9800',3.618:'#9c27b0',4.236:'#e91e63'};
+const FIB_ALL=[0,.236,.382,.5,.618,.786,.886,1,1.272,1.414,1.618,2,2.618,3.618,4.236];   // FIB: the ones shown by default
 const hexA=(h,a)=>`rgba(${parseInt(h.slice(1,3),16)},${parseInt(h.slice(3,5),16)},${parseInt(h.slice(5,7),16)},${a})`;
 // pts: the taps a tool needs. fixed: always on the toolbar.
 const TOOLS={cursor:{label:'Cursor',pts:0,fixed:true},h:{label:'H-line',pts:1},trend:{label:'Trend line',pts:2},
@@ -2495,7 +2518,30 @@ const TOOLS_DEFAULT=['cursor','h','alert','trend','fib'];
 if(kv('hlgTools')&&!kv('hlgToolsAlert')){const o=kv('hlgTools');if(Array.isArray(o)&&!o.includes('alert')){const i=o.indexOf('h');o.splice(i>=0?i+1:o.length,0,'alert');kv('hlgTools',o)}kv('hlgToolsAlert',1)}
 const drawStore=()=>kv('hlgDraw')||{};
 const drawings=()=>drawStore()[CH.coin]||[];
-function drawSave(list){const s=drawStore();if(list.length)s[CH.coin]=list;else delete s[CH.coin];kv('hlgDraw',s);drawRestore();alertSyncSoon()}
+// every change is undoable (Ctrl+Z / Ctrl+Y, or the toolbar's arrows); o.group folds a run of small changes
+// (arrow-key nudges, typing a label) into one step
+function drawSave(list,o={}){const s=drawStore(),before=JSON.stringify(s[CH.coin]||[]);
+  if(!o.noHist&&before!==JSON.stringify(list))histPush(before,o.group);
+  if(list.length)s[CH.coin]=list;else delete s[CH.coin];kv('hlgDraw',s);drawRestore();alertSyncSoon()}
+const DHIST={};                                 // per coin: u undo snapshots, r redo, g/gt the open group
+const hist=()=>DHIST[CH.coin]||(DHIST[CH.coin]={u:[],r:[],g:null,gt:0});
+let stPop=null,fibOpen=false,indOpen=false;     // stPop: which colour the palette is open for ('c', 'lv:0.618', 'all', 'ind:e20')
+function histPush(before,group){const h=hist(),now=Date.now();
+  if(group&&h.g===group&&now-h.gt<1500){h.gt=now;return}
+  h.u.push(before);if(h.u.length>100)h.u.shift();h.r=[];h.g=group||null;h.gt=now}
+function histStep(dir){const h=hist(),from=dir<0?h.u:h.r,to=dir<0?h.r:h.u;if(!from.length)return false;
+  to.push(JSON.stringify(drawings()));const list=JSON.parse(from.pop());h.g=null;
+  if(CH.sel&&!list.some(d=>d.id===CH.sel))CH.sel=null;drawSave(list,{noHist:true});return true}
+const newId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+// a drawing's style: st on the drawing ({c colour, w width, ls 0 solid / 1 dotted / 2 dashed, ext, txt, lock,
+// and for a fib lv {level: {on, c}}, bg, lbl}), over the type's defaults
+function stOf(d){const s={...(d.st||{})};
+  if(!s.c)s.c=d.type==='h'?(d.alert?cssv('--amber'):cssv('--teal')):cssv('--blue');
+  if(!s.w)s.w=d.type==='h'?(d.alert?2:1):d.type==='trend'||d.type==='ray'?2:d.type==='fib'?1:1.5;
+  s.ls=+s.ls||0;return s}
+function fibLevels(d){const L=(d.st&&d.st.lv)||{};
+  return FIB_ALL.map(r=>{const o=L[r]||{};return {r,on:o.on!=null?!!o.on:FIB.includes(r),c:o.c||FIB_COL[r]}})}
+const dashOf=(ls,w)=>ls===2?[6,4]:ls===1?[1,w+3]:[];
 function drawRemove(id){if(CH.sel===id)CH.sel=null;drawSave(drawings().filter(d=>d.id!==id))}
 const coarse=()=>matchMedia('(pointer:coarse)').matches;
 // time <-> bar index (fractional, interpolated between bars, extrapolated past either end at the bars' own
@@ -2548,35 +2594,40 @@ function drawAll(ctx,size){
   ctx.save();ctx.lineCap='round';ctx.font='11px system-ui,sans-serif';
   for(const d of drawings()){
     if(d.type==='h')continue;                                   // price lines, drawn by the library
-    const s=d.id===CH.sel,doomed=CH.drag&&CH.drag.id===d.id&&CH.drag.off,col=doomed?red:blue,xy=xyOf(d);
-    ctx.globalAlpha=doomed?.5:1;ctx.setLineDash([]);
+    const s=d.id===CH.sel,doomed=CH.drag&&CH.drag.id===d.id&&CH.drag.off,S=stOf(d),col=doomed?red:S.c,xy=xyOf(d),lw=S.w+(s?1:0);
+    ctx.globalAlpha=doomed?.5:1;ctx.setLineDash(dashOf(S.ls,lw));
     if(d.type==='vline'){const x=xy[0][0];if(x==null)continue;
-      ctx.strokeStyle=col;ctx.lineWidth=s?3:1.5;ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,size.height);ctx.stroke();
-      ctx.fillStyle=col;ctx.fillText(new Date(d.p[0].t*1000).toLocaleDateString([], {day:'numeric',month:'short'}),x+4,12);continue}
-    if(xy.some(([x,y])=>x==null||y==null))continue;
-    if(d.type==='trend'||d.type==='ray'){
-      ctx.strokeStyle=col;ctx.lineWidth=s?3:2;ctx.beginPath();ctx.moveTo(...xy[0]);ctx.lineTo(...xy[1]);ctx.stroke();
+      ctx.strokeStyle=col;ctx.lineWidth=lw;ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,size.height);ctx.stroke();
+      ctx.fillStyle=col;ctx.fillText(new Date(d.p[0].t*1000).toLocaleDateString([], {day:'numeric',month:'short'})+(S.txt?' · '+S.txt:''),x+4,12)}
+    else if(xy.some(([x,y])=>x==null||y==null))continue;
+    else if(d.type==='trend'||d.type==='ray'){
+      const [a,b]=trendEnds(d,xy);
+      ctx.strokeStyle=col;ctx.lineWidth=lw;ctx.beginPath();ctx.moveTo(...a);ctx.lineTo(...b);ctx.stroke();
       if(d.type==='ray'){ctx.setLineDash([6,4]);ctx.beginPath();ctx.moveTo(...xy[1]);ctx.lineTo(...rayEnd(xy[0],xy[1]));ctx.stroke()}
+      if(S.txt)drawText(ctx,S.txt,(xy[0][0]+xy[1][0])/2,(xy[0][1]+xy[1][1])/2-8,col);
       if(s||(CH.drag&&CH.drag.id===d.id))statsLabel(ctx,trendStats(d),xy[1][0],xy[1][1],col)
     }else if(d.type==='rect'){
       const x0=Math.min(xy[0][0],xy[1][0]),y0=Math.min(xy[0][1],xy[1][1]),w=Math.abs(xy[1][0]-xy[0][0]),h=Math.abs(xy[1][1]-xy[0][1]);
-      ctx.fillStyle=doomed?'rgba(230,103,103,.12)':'rgba(57,135,229,.12)';ctx.fillRect(x0,y0,w,h);
-      ctx.strokeStyle=col;ctx.lineWidth=s?2.5:1.5;ctx.strokeRect(x0,y0,w,h);
+      ctx.save();ctx.globalAlpha*=.12;ctx.fillStyle=col;ctx.fillRect(x0,y0,w,h);ctx.restore();
+      ctx.strokeStyle=col;ctx.lineWidth=lw;ctx.strokeRect(x0,y0,w,h);
       ctx.fillStyle=col;ctx.fillText(`${fmt(Math.max(d.p[0].v,d.p[1].v),prec)} – ${fmt(Math.min(d.p[0].v,d.p[1].v),prec)}`,x0+4,y0-4);
+      if(S.txt)drawText(ctx,S.txt,x0+w/2,y0+h/2+4,col);
     }else if(d.type==='fib'){
-      // as TradingView: each level its own colour, a faint band of that colour up to the next level,
-      // "0.618 (853.19)" on the left, the 1.618 / 2.618 extensions past the swing
-      const x0=Math.min(xy[0][0],xy[1][0]),x1=Math.max(xy[0][0],xy[1][0],x0+60);
-      const ys=FIB.map(r=>pToY(fibPrice(d,r)));
-      FIB.forEach((r,i)=>{if(i===FIB.length-1||ys[i]==null||ys[i+1]==null)return;
-        ctx.fillStyle=doomed?'rgba(230,103,103,.06)':hexA(FIB_COL[FIB[i+1]],.09);
-        ctx.fillRect(x0,Math.min(ys[i],ys[i+1]),x1-x0,Math.abs(ys[i+1]-ys[i]))});
-      FIB.forEach((r,i)=>{const y=ys[i];if(y==null)return;const c=doomed?red:FIB_COL[r];
-        ctx.strokeStyle=c;ctx.lineWidth=s?2:1;ctx.setLineDash([]);ctx.beginPath();ctx.moveTo(x0,y);ctx.lineTo(x1,y);ctx.stroke();
-        ctx.fillStyle=c;ctx.fillText(`${r} (${fmt(fibPrice(d,r),prec)})`,x0+3,y-3)});
+      // as TradingView: each level its own colour (yours, if you set one), a faint band of that colour up to
+      // the next level, "0.618 (853.19)" on the left; levels, bands and labels can each be turned off
+      const L=fibLevels(d).filter(l=>l.on).sort((p,q)=>p.r-q.r);
+      let x0=Math.min(xy[0][0],xy[1][0]),x1=Math.max(xy[0][0],xy[1][0],x0+60);
+      if(S.ext==='left'||S.ext==='both')x0=0;if(S.ext==='right'||S.ext==='both')x1=size.width;
+      const ys=L.map(l=>pToY(fibPrice(d,l.r)));
+      if(S.bg!==false)L.forEach((l,i)=>{if(i===L.length-1||ys[i]==null||ys[i+1]==null)return;
+        ctx.save();ctx.globalAlpha*=doomed?.06:.09;ctx.fillStyle=doomed?red:L[i+1].c;
+        ctx.fillRect(x0,Math.min(ys[i],ys[i+1]),x1-x0,Math.abs(ys[i+1]-ys[i]));ctx.restore()});
+      L.forEach((l,i)=>{const y=ys[i];if(y==null)return;const c=doomed?red:l.c;
+        ctx.strokeStyle=c;ctx.lineWidth=lw;ctx.setLineDash(dashOf(S.ls,lw));ctx.beginPath();ctx.moveTo(x0,y);ctx.lineTo(x1,y);ctx.stroke();
+        if(S.lbl!==false){ctx.fillStyle=c;ctx.fillText(`${l.r} (${fmt(fibPrice(d,l.r),prec)})`,x0+3,y-3)}});
       ctx.strokeStyle=txt;ctx.lineWidth=1;ctx.setLineDash([2,4]);ctx.beginPath();ctx.moveTo(...xy[0]);ctx.lineTo(...xy[1]);ctx.stroke();
     }
-    if(s)for(const [x,y] of xy){ctx.setLineDash([]);ctx.fillStyle=cssv('--surface');ctx.strokeStyle=col;ctx.lineWidth=2;
+    if(s)for(const [x,y] of xy){if(x==null||y==null)continue;ctx.setLineDash([]);ctx.fillStyle=cssv('--surface');ctx.strokeStyle=col;ctx.lineWidth=2;
       ctx.beginPath();ctx.arc(x,y,coarse()?7:5,0,2*Math.PI);ctx.fill();ctx.stroke()}
   }
   ctx.globalAlpha=1;
@@ -2592,6 +2643,11 @@ function drawAll(ctx,size){
       else{ctx.moveTo(x,y);ctx.lineTo(CH.hover.x,CH.hover.y);ctx.stroke()}}}
   ctx.restore();
   requestAnimationFrame(placeDelBtn)}
+// a trend line's drawn ends: extended to the pane's edge on the side(s) you chose
+function trendEnds(d,xy){if(d.type!=='trend')return xy;const e=(d.st&&d.st.ext)||'none';
+  return [e==='left'||e==='both'?rayEnd(xy[1],xy[0]):xy[0],e==='right'||e==='both'?rayEnd(xy[0],xy[1]):xy[1]]}
+function drawText(ctx,text,x,y,col){ctx.save();ctx.font='600 12px system-ui,sans-serif';ctx.textAlign='center';ctx.setLineDash([]);
+  ctx.lineWidth=3;ctx.strokeStyle=cssv('--surface');ctx.strokeText(text,x,y);ctx.fillStyle=col;ctx.fillText(text,x,y);ctx.restore()}
 // "+12.34 (+1.03%) · 14 bars", as TradingView's trend-line stats
 function trendStats(d){const [a,b]=d.p,dv=b.v-a.v,prec=Math.max(2,sig(Math.abs(a.v)||1)),bars=Math.round((b.t-a.t)/TF_SEC[CH.btf]);
   return `${dv>=0?'+':'−'}${fmt(Math.abs(dv),prec)} (${dv>=0?'+':'−'}${fmt(Math.abs(dv/a.v*100),2)}%) · ${Math.abs(bars)} bar${Math.abs(bars)===1?'':'s'}`}
@@ -2616,11 +2672,12 @@ function drawRestore(){
   if(!CH.candles)return;
   for(const pl of CH.hlines.values())CH.candles.removePriceLine(pl);CH.hlines.clear();
   const fired=firedMap();
-  for(const d of drawings())if(d.type==='h'){const doomed=CH.drag&&CH.drag.id===d.id&&CH.drag.off,hit=d.alert&&fired.has(d.alert.k);
-    // alert lines: amber with a bell while armed, grey and dashed once hit
-    CH.hlines.set(d.id,CH.candles.createPriceLine({price:d.p[0].v,color:doomed?cssv('--red'):hit?cssv('--muted'):d.alert?cssv('--amber'):cssv('--teal'),
-      lineWidth:d.id===CH.sel?3:d.alert?2:1,lineStyle:doomed||hit?2:0,axisLabelVisible:true,title:hit?'✓ hit':d.alert?'🔔':''}))}
-  CH.prim&&CH.prim.update();drawTools();placeDelBtn();renderAlertPanel()}
+  for(const d of drawings())if(d.type==='h'){const doomed=CH.drag&&CH.drag.id===d.id&&CH.drag.off,hit=d.alert&&fired.has(d.alert.k),S=stOf(d);
+    // alert lines: amber with a bell while armed (unless you gave them a colour), grey and dashed once hit
+    CH.hlines.set(d.id,CH.candles.createPriceLine({price:d.p[0].v,color:doomed?cssv('--red'):hit?cssv('--muted'):S.c,
+      lineWidth:Math.min(4,S.w+(d.id===CH.sel?1:0)),lineStyle:doomed||hit?2:S.ls,axisLabelVisible:true,
+      title:[hit?'✓ hit':d.alert?'🔔':'',S.txt||''].filter(Boolean).join(' ')}))}
+  CH.prim&&CH.prim.update();drawTools();placeDelBtn();renderAlertPanel();renderStyleBar()}
 // hit-testing in pane pixels
 function segDist(px,py,[x1,y1],[x2,y2]){const dx=x2-x1,dy=y2-y1,l=dx*dx+dy*dy,u=l?Math.max(0,Math.min(1,((px-x1)*dx+(py-y1)*dy)/l)):0;
   return Math.hypot(px-(x1+u*dx),py-(y1+u*dy))}
@@ -2631,12 +2688,13 @@ function hitTest(x,y){
     if(d.type==='h'){const yy=xy[0][1];if(yy!=null&&Math.abs(yy-y)<=tol)return d;continue}
     if(d.type==='vline'){const xx=xy[0][0];if(xx!=null&&Math.abs(xx-x)<=tol)return d;continue}
     if(xy.some(([a,b])=>a==null||b==null))continue;
-    if(d.type==='trend'&&segDist(x,y,xy[0],xy[1])<=tol)return d;
+    if(d.type==='trend'){const [a,b]=trendEnds(d,xy);if(segDist(x,y,a,b)<=tol)return d}
     if(d.type==='ray'&&(segDist(x,y,xy[0],xy[1])<=tol||segDist(x,y,xy[1],rayEnd(xy[0],xy[1]))<=tol))return d;
     if(d.type==='rect'){const x0=Math.min(xy[0][0],xy[1][0])-tol,x1=Math.max(xy[0][0],xy[1][0])+tol,
       y0=Math.min(xy[0][1],xy[1][1])-tol,y1=Math.max(xy[0][1],xy[1][1])+tol;if(x>=x0&&x<=x1&&y>=y0&&y<=y1)return d}
-    if(d.type==='fib'){const x0=Math.min(xy[0][0],xy[1][0])-tol,x1=Math.max(xy[0][0],xy[1][0],x0+40)+tol;
-      if(x>=x0&&x<=x1&&FIB.some(r=>{const yy=pToY(fibPrice(d,r));return yy!=null&&Math.abs(yy-y)<=tol}))return d}}
+    if(d.type==='fib'){const e=(d.st&&d.st.ext)||'none';
+      const x0=e==='left'||e==='both'?0:Math.min(xy[0][0],xy[1][0])-tol,x1=e==='right'||e==='both'?paneW():Math.max(xy[0][0],xy[1][0],x0+40)+tol;
+      if(x>=x0&&x<=x1&&fibLevels(d).some(l=>{if(!l.on)return false;const yy=pToY(fibPrice(d,l.r));return yy!=null&&Math.abs(yy-y)<=tol}))return d}}
   return null}
 // an end point within reach, on any drawing (no select-first)
 function anchorHit(x,y){
@@ -2656,22 +2714,26 @@ function drawTools(){
   for(const b of document.querySelectorAll('#chtools button[data-mode]'))b.setAttribute('aria-pressed',String(b.dataset.mode===CH.mode));
   const del=$('#chtools [data-act="delete"]'),clr=$('#chtools [data-act="clear"]');
   if(del)del.disabled=!CH.sel;if(clr)clr.disabled=!drawings().length;
+  const un=$('#chtools [data-act="undo"]'),re=$('#chtools [data-act="redo"]');if(un&&CH.coin){un.disabled=!hist().u.length;re.disabled=!hist().r.length}
   const bell=$('#chtools [data-act="bell"]'),sd=CH.sel&&drawings().find(z=>z.id===CH.sel);
   if(bell){bell.hidden=!(sd&&sd.type==='h');
     if(sd&&sd.type==='h')bell.textContent=!sd.alert?'🔔 Add alert':firedMap().has(sd.alert.k)?'🔔 Re-arm alert':'🔕 Remove alert'}
   const h=$('#chhint');if(h)h.textContent=CH.drag&&CH.drag.off?'Release to remove it.':toolEdit?'Drag tools to reorder them; × takes one off the toolbar, + adds one.'
-    :CH.pending?'Now tap the second point. Esc cancels.':HINT[CH.mode]||''}
+    :CH.pending?'Now tap the second point. Esc cancels.':CH.mode==='cursor'&&CH.sel?(coarse()?'Drag it, or its end points. The bar on the chart sets its colour and style.'
+      :'Arrow keys move it (Shift: 10×) · Delete removes it · Ctrl+Z undoes · Ctrl+C then Ctrl+V copies it'):HINT[CH.mode]||''}
 function chartClick(p){
   if(!p.point||!CH.bars.length||CH.drag)return;
   if(p.point.x>paneW())return;                                  // a tap on the price scale isn't on the chart
   const {x,y}=p.point;
   if(CH.mode==='cursor'){const d=hitTest(x,y);CH.sel=d?d.id:null;drawRestore();return}
   const sp=snap(x,y);if(!sp)return;const {t,v}=sp;
-  const tool=TOOLS[CH.mode],id=Date.now().toString(36)+Math.random().toString(36).slice(2,6);
-  if(tool.pts===1){const d={id,type:CH.mode==='alert'?'h':CH.mode,p:[{t,v}]};if(CH.mode==='alert')d.alert=mkAlert(id,v);
+  const tool=TOOLS[CH.mode],id=newId();
+  if(tool.pts===1){const d=withDefault({id,type:CH.mode==='alert'?'h':CH.mode,p:[{t,v}]});if(CH.mode==='alert'){d.alert=mkAlert(id,v);if(d.st)delete d.st.c}
     CH.sel=id;drawSave([...drawings(),d]);drawMode('cursor');return}
   if(!CH.pending){CH.pending={type:CH.mode,p:[{t,v}]};drawTools();return}
-  CH.sel=id;drawSave([...drawings(),{id,type:CH.pending.type,p:[CH.pending.p[0],{t,v}]}]);drawMode('cursor')}
+  CH.sel=id;drawSave([...drawings(),withDefault({id,type:CH.pending.type,p:[CH.pending.p[0],{t,v}]})]);drawMode('cursor')}
+// "Set as default" saves a style per tool (kv 'hlgDrawDef'); it's copied onto new drawings, never onto old ones
+function withDefault(d){const def=(kv('hlgDrawDef')||{})[d.type];if(def&&Object.keys(def).length)d.st=JSON.parse(JSON.stringify(def));return d}
 // dragging: an end point reshapes, anywhere else on a drawing moves it whole; dropped well outside the chart,
 // it's removed. The chart's own pan is held off for the drag.
 function evXY(e){const r=$('#chart').getBoundingClientRect(),q=e.touches?e.touches[0]:e.changedTouches?e.changedTouches[0]:e;
@@ -2679,12 +2741,12 @@ function evXY(e){const r=$('#chart').getBoundingClientRect(),q=e.touches?e.touch
 function offChart(cx,cy){const r=$('#chart').getBoundingClientRect(),m=24;
   return cx<r.left-m||cx>r.left+paneW()+m||cy<r.top-m||cy>r.bottom+m}
 function dragStart(e){
-  if(CH.mode!=='cursor'||!CH.bars.length||(e.touches&&e.touches.length>1)||(e.target&&e.target.closest&&e.target.closest('#chdel')))return;
+  if(CH.mode!=='cursor'||!CH.bars.length||(e.touches&&e.touches.length>1)||(e.target&&e.target.closest&&e.target.closest('#chdel,#chstyle')))return;
   const q=evXY(e);if(!q)return;const [x,y]=q;
-  const a=anchorHit(x,y),body=a?null:hitTest(x,y),d=a?a.d:body;if(!d)return;
+  const a=anchorHit(x,y),body=a?null:hitTest(x,y),d=a?a.d:body;if(!d||(d.st&&d.st.lock))return;   // locked: a tap still selects it
   e.stopPropagation();if(e.cancelable)e.preventDefault();
   const t0=xToT(x),v0=yToP(y);
-  CH.drag={id:d.id,i:a?a.i:null,t0,v0,orig:d.p.map(p=>({...p})),off:false,moved:false};CH.sel=d.id;
+  CH.drag={id:d.id,i:a?a.i:null,t0,v0,orig:d.p.map(p=>({...p})),off:false,moved:false,before:JSON.stringify(drawings())};CH.sel=d.id;
   CH.chart.applyOptions({handleScroll:false,handleScale:false});
   const move=ev=>{const m=evXY(ev);if(!m)return;if(ev.cancelable)ev.preventDefault();
     const list=drawings(),dd=list.find(z=>z.id===CH.drag.id);if(!dd)return;
@@ -2704,7 +2766,8 @@ function dragStart(e){
     window.removeEventListener('mouseup',up);window.removeEventListener('touchend',up);window.removeEventListener('touchcancel',up);
     CH.chart.applyOptions({handleScroll:true,handleScale:true});
     const dr=CH.drag;setTimeout(()=>{CH.drag=null;CH.hover=null;drawRestore();if(dr&&dr.moved)alertSyncSoon()},0);
-    if(dr&&dr.off)drawRemove(dr.id)};
+    if(dr&&(dr.moved||dr.off))histPush(dr.before);
+    if(dr&&dr.off){if(CH.sel===dr.id)CH.sel=null;drawSave(drawings().filter(z=>z.id!==dr.id),{noHist:true})}};
   window.addEventListener('mousemove',move);window.addEventListener('touchmove',move,{passive:false});
   window.addEventListener('mouseup',up);window.addEventListener('touchend',up);window.addEventListener('touchcancel',up);
   drawRestore()}
@@ -2721,7 +2784,10 @@ function renderTools(){
     +(toolEdit
       ?hidden.map(k=>`<button class="addtool" data-add="${k}">+ ${TOOLS[k].label}</button>`).join('')+`<button data-act="done" class="primary">Done</button>`
       :`<button data-act="magnet" id="chmagnet" aria-pressed="${CH.magnet!=='off'}" title="Snap points to the candle's open, high, low or close: off, weak (when close) or strong (always)">🧲 Magnet: ${CH.magnet}</button>`
-        +`<button data-act="bell" hidden>🔔 Add alert</button><button data-act="delete" disabled>Delete</button><button data-act="clear" disabled>Clear all</button><button data-act="edit" title="Reorder, add or remove tools">Edit tools</button>`);
+        +`<button data-act="bell" hidden>🔔 Add alert</button><button data-act="delete" disabled>Delete</button><button data-act="clear" disabled>Clear all</button>`
+        +`<button data-act="undo" disabled aria-label="Undo" title="Undo (Ctrl+Z)">↶</button><button data-act="redo" disabled aria-label="Redo" title="Redo (Ctrl+Y)">↷</button>`
+        +`<button data-act="ind" aria-expanded="${indOpen}" title="Show, hide or recolour the EMAs, the breakout level and volume">Indicators</button>`
+        +`<button data-act="edit" title="Reorder, add or remove tools">Edit tools</button>`);
   drawTools()}
 function saveOrderFromDom(){kv('hlgTools',[...document.querySelectorAll('#chtools button[data-tool]')].map(b=>b.dataset.tool))}
 $('#chtools').addEventListener('click',e=>{
@@ -2735,6 +2801,9 @@ $('#chtools').addEventListener('click',e=>{
   if(b.dataset.mode){drawMode(b.dataset.mode===CH.mode&&b.dataset.mode!=='cursor'?'cursor':b.dataset.mode);return}
   if(b.dataset.act==='bell'&&CH.sel){const list=drawings(),d=list.find(z=>z.id===CH.sel);
     if(d&&d.type==='h'){if(d.alert&&!firedMap().has(d.alert.k))delete d.alert;else d.alert=mkAlert(d.id,d.p[0].v);drawSave(list)}return}
+  if(b.dataset.act==='undo'){histStep(-1);return}
+  if(b.dataset.act==='redo'){histStep(1);return}
+  if(b.dataset.act==='ind'){indOpen=!indOpen;b.setAttribute('aria-expanded',String(indOpen));renderInd();return}
   if(b.dataset.act==='delete'&&CH.sel)drawRemove(CH.sel);
   if(b.dataset.act==='clear'&&drawings().length&&confirm(`Clear all drawings on ${CH.coin.replace('xyz:','')}?`)){CH.sel=null;drawSave([])}});
 // reordering by drag, with pointer events so it works by touch as well as mouse
@@ -2751,11 +2820,137 @@ $('#chtools').addEventListener('pointerdown',e=>{
   window.addEventListener('pointermove',move);window.addEventListener('pointerup',up);window.addEventListener('pointercancel',up)});
 $('#chdel').addEventListener('click',e=>{e.stopPropagation();if(CH.sel)drawRemove(CH.sel)});
 renderTools();
+// keyboard, as TradingView: arrows move the selected drawing (Shift: 10x) or scroll the chart; Delete; Esc;
+// Ctrl+Z / Ctrl+Y (Ctrl+Shift+Z); Ctrl+C / Ctrl+V; Alt+T trend, Alt+H horizontal, Alt+V vertical, Alt+F fib,
+// Alt+Shift+R rectangle, Alt+A alert, Alt+R reset the view; M cycles the magnet
+const ALT_TOOLS={KeyT:'trend',KeyH:'h',KeyV:'vline',KeyF:'fib',KeyA:'alert'};
 document.addEventListener('keydown',e=>{
-  if(!CH.chart||$('#pane-chart').hidden||/INPUT|TEXTAREA|SELECT/.test((document.activeElement||{}).tagName||''))return;
-  if(e.key==='Escape'){drawMode('cursor')}
-  else if((e.key==='m'||e.key==='M')&&!e.ctrlKey&&!e.metaKey&&!e.altKey){CH.magnet=MAGNETS[(MAGNETS.indexOf(CH.magnet)+1)%3];kv('hlgMagnet',CH.magnet);renderTools()}
-  else if((e.key==='Delete'||e.key==='Backspace')&&CH.sel)drawRemove(CH.sel)});
+  if(!CH.chart||$('#pane-chart').hidden)return;
+  const ae=document.activeElement;
+  if(/INPUT|TEXTAREA|SELECT/.test((ae||{}).tagName||'')){if(e.key==='Escape'&&ae.closest('#chstyle,#chind'))ae.blur();return}
+  const mod=e.ctrlKey||e.metaKey,k=e.key,big=e.shiftKey?10:1;let done=true;
+  if(k==='Escape'){if(CH.pending||CH.mode!=='cursor')drawMode('cursor');else if(stPop){stPop=null;renderStyleBar();renderInd()}
+    else if(CH.sel){CH.sel=null;drawRestore()}else done=false}
+  else if(mod&&!e.altKey&&(k==='z'||k==='Z'))histStep(e.shiftKey?1:-1);
+  else if(mod&&!e.altKey&&(k==='y'||k==='Y'))histStep(1);
+  else if(mod&&!e.altKey&&(k==='c'||k==='C')){const d=CH.sel&&drawings().find(z=>z.id===CH.sel);
+    if(!d||String(getSelection()))done=false;else{CH.clip=JSON.stringify(d);flashHint('Copied. Ctrl+V pastes a copy.')}}
+  else if(mod&&!e.altKey&&(k==='v'||k==='V')){if(CH.clip)drawClone(JSON.parse(CH.clip));else done=false}
+  else if(e.altKey&&!mod&&e.code==='KeyR'){if(e.shiftKey)drawMode('rect');else chartReset()}
+  else if(e.altKey&&!mod&&ALT_TOOLS[e.code])drawMode(ALT_TOOLS[e.code]);
+  else if(k.startsWith('Arrow')&&!mod&&!e.altKey){
+    const dx=k==='ArrowLeft'?-big:k==='ArrowRight'?big:0,dy=k==='ArrowUp'?-big:k==='ArrowDown'?big:0;
+    if(CH.sel)nudge(dx,dy);
+    else if(dx){const ts=CH.chart.timeScale(),r=ts.getVisibleLogicalRange();if(r)ts.setVisibleLogicalRange({from:r.from+dx,to:r.to+dx})}
+    else done=false}
+  else if((k==='m'||k==='M')&&!mod&&!e.altKey){CH.magnet=MAGNETS[(MAGNETS.indexOf(CH.magnet)+1)%3];kv('hlgMagnet',CH.magnet);renderTools()}
+  else if((k==='Delete'||k==='Backspace')&&CH.sel)drawRemove(CH.sel);
+  else done=false;
+  if(done)e.preventDefault()});
+// price per pixel at the middle of the pane
+function pxPrice(){const H=$('#chart').clientHeight/2,a=yToP(H),b=yToP(H+1);return a==null||b==null?0:Math.abs(a-b)}
+function nudge(dx,dy){
+  const list=drawings(),d=list.find(z=>z.id===CH.sel);if(!d)return;
+  if(d.st&&d.st.lock){flashHint('It\'s locked: unlock it on its style bar to move it.');return}
+  const sec=TF_SEC[CH.btf],pp=pxPrice(),mt=d.type!=='h'&&dx,mv=d.type!=='vline'&&dy;if(!mt&&!mv)return;
+  d.p=d.p.map(a=>({t:mt?a.t+dx*sec:a.t,v:mv?a.v-dy*pp:a.v}));
+  if(d.alert&&mv)d.alert=mkAlert(d.id,d.p[0].v);                 // a moved alert is a new alert
+  drawSave(list,{group:'nudge:'+d.id})}
+// a copy, a little right of and below the original (an alert line's copy is a plain line)
+function drawClone(src){
+  const sec=TF_SEC[CH.btf],pp=pxPrice(),d={...JSON.parse(JSON.stringify(src)),id:newId()};delete d.alert;if(d.st)delete d.st.lock;
+  d.p=d.p.map(a=>({t:d.type==='h'?a.t:a.t+5*sec,v:d.type==='vline'?a.v:a.v-24*pp}));
+  CH.sel=d.id;drawSave([...drawings(),d])}
+function chartReset(){if(!CH.bars.length)return;const n=CH.bars.length;CH.chart.priceScale('right').applyOptions({autoScale:true});
+  CH.chart.timeScale().setVisibleLogicalRange({from:Math.max(0,n-120),to:n+6})}
+let hintT=null;
+function flashHint(t){const h=$('#chhint');if(!h)return;h.textContent=t;clearTimeout(hintT);hintT=setTimeout(drawTools,2500)}
+
+// ---- the selected drawing's style bar, and the indicators panel ----------------------------------------
+const PALETTE=['#f23645','#ff9800','#ffeb3b','#4caf50','#089981','#00bcd4','#2962ff','#673ab7','#9c27b0','#e91e63','#787b86','#b2b5be','#000000','#ffffff'];
+const hex6=c=>/^#[0-9a-f]{6}$/i.test(c||'')?c:'#2962ff';
+function palette(cur){return `<div class="stpop" role="group" aria-label="Colours">${PALETTE.map(c=>
+    `<button class="sw${c.toLowerCase()===String(cur).toLowerCase()?' on':''}" data-c="${c}" style="--sw:${c}" aria-label="Colour ${c}" title="${c}"></button>`).join('')}`
+  +`<input type="color" data-ccustom value="${hex6(cur)}" aria-label="Any colour" title="Any colour"></div>`}
+function renderStyleBar(){
+  const el=$('#chstyle');if(!el)return;
+  const d=CH.sel&&drawings().find(z=>z.id===CH.sel);
+  if(!d){el.hidden=true;el.innerHTML='';el.dataset.id='';if(stPop&&!stPop.startsWith('ind:'))stPop=null;return}
+  const ae=document.activeElement;
+  if(el.dataset.id===d.id&&ae&&el.contains(ae)&&/INPUT|SELECT/.test(ae.tagName))return;      // don't rebuild under the cursor
+  if(el.dataset.id!==d.id){if(stPop&&!stPop.startsWith('ind:'))stPop=null;fibOpen=false}
+  const S=stOf(d),t=d.type,opt=(v,l,cur)=>`<option value="${v}"${String(v)===String(cur)?' selected':''}>${l}</option>`;
+  el.dataset.id=d.id;el.hidden=false;
+  el.innerHTML=(t==='fib'?`<button data-sa="levels" aria-expanded="${fibOpen}">Levels &amp; colours</button>`
+      :`<button class="sw" data-pop="c" style="--sw:${S.c}" aria-label="Colour" title="Colour"></button>`)
+    +`<select data-st="w" aria-label="Line width" title="Line width">${[1,2,3,4].map(w=>opt(w,w+'px',Math.round(S.w))).join('')}</select>`
+    +`<select data-st="ls" aria-label="Line style" title="Line style">${opt(0,'━ Solid',S.ls)+opt(2,'╍ Dashed',S.ls)+opt(1,'┈ Dotted',S.ls)}</select>`
+    +(t==='trend'||t==='fib'?`<select data-st="ext" aria-label="Extend" title="Extend the line(s)">${[['none','No extend'],['right','Extend right'],['left','Extend left'],['both','Extend both']].map(([v,l])=>opt(v,l,S.ext||'none')).join('')}</select>`:'')
+    +(t!=='fib'?`<input type="text" data-st="txt" maxlength="40" placeholder="Text" value="${attr(S.txt||'')}" aria-label="Text on the drawing">`:'')
+    +`<button data-sa="lock" aria-pressed="${!!S.lock}" title="${S.lock?'Unlock it, so it can be moved':'Lock it in place'}">${S.lock?'🔒<span class="tx"> Locked</span>':'🔓<span class="tx"> Lock</span>'}</button>`
+    +`<button data-sa="clone" title="A copy (or Ctrl+C, Ctrl+V)" aria-label="Clone">⧉<span class="tx"> Clone</span></button>`
+    +`<button data-sa="default" title="New ${attr((TOOLS[t]||{}).label||t)} drawings start with this style" aria-label="Set as default">★<span class="tx"> Set as default</span></button>`
+    +`<button data-sa="del" aria-label="Delete" title="Delete (Del)">✕<span class="tx"> Delete</span></button>`
+    +(t==='fib'&&fibOpen?fibPanel(d,S):'')
+    +(stPop&&!stPop.startsWith('ind:')?palette(stPop==='c'?S.c:stPop==='all'?'':(fibLevels(d).find(l=>'lv:'+l.r===stPop)||{}).c):'')}
+function fibPanel(d,S){
+  return `<div class="fibpanel">`+fibLevels(d).map(l=>`<span class="fibrow"><input type="checkbox" data-lv="${l.r}" id="lv${String(l.r).replace('.','_')}"${l.on?' checked':''}>`
+      +`<button class="sw" data-pop="lv:${l.r}" style="--sw:${l.c}" aria-label="Colour of the ${l.r} level"></button><label for="lv${String(l.r).replace('.','_')}">${l.r}</label></span>`).join('')
+    +`<div class="fibopts"><label><input type="checkbox" data-fo="bg"${S.bg!==false?' checked':''}> Backgrounds</label>`
+    +`<label><input type="checkbox" data-fo="lbl"${S.lbl!==false?' checked':''}> Labels</label>`
+    +`<span class="indrow"><button class="sw" data-pop="all" style="--sw:conic-gradient(#f23645,#ff9800,#4caf50,#00bcd4,#2962ff,#9c27b0,#f23645)" aria-label="One colour for every level"></button> One colour</span>`
+    +`<button data-sa="fibreset">Reset levels</button></div></div>`}
+function stSet(fn,group){const list=drawings(),d=list.find(z=>z.id===CH.sel);if(!d)return;d.st=d.st||{};fn(d.st,d);drawSave(list,{group})}
+function applyColour(target,c){
+  if(target&&target.startsWith('ind:')){const k=target.slice(4),all=kv('hlgInd')||{};all[k]={...(all[k]||{}),c};kv('hlgInd',all);stPop=null;indApply();renderInd();return}
+  stPop=null;
+  if(target==='c')stSet(st=>{st.c=c});
+  else if(target==='all')stSet(st=>{st.lv=st.lv||{};for(const r of FIB_ALL)st.lv[r]={...(st.lv[r]||{}),c}});
+  else if(target&&target.startsWith('lv:')){const r=target.slice(3);stSet(st=>{st.lv=st.lv||{};st.lv[r]={...(st.lv[r]||{}),c}})}
+  else renderStyleBar()}
+function styleClick(e){
+  const b=e.target.closest('button');if(!b)return;e.stopPropagation();
+  if(b.dataset.c){applyColour(stPop,b.dataset.c);return}
+  if(b.dataset.pop){stPop=stPop===b.dataset.pop?null:b.dataset.pop;renderStyleBar();renderInd();return}
+  if(b.hasAttribute('data-indreset')){kv('hlgInd',{});stPop=null;indApply();renderInd();return}
+  const a=b.dataset.sa,d=CH.sel&&drawings().find(z=>z.id===CH.sel);if(!a||!d)return;
+  if(a==='levels'){fibOpen=!fibOpen;renderStyleBar()}
+  else if(a==='lock')stSet(st=>{if(st.lock)delete st.lock;else st.lock=true});
+  else if(a==='clone')drawClone(d);
+  else if(a==='del')drawRemove(d.id);
+  else if(a==='fibreset')stSet(st=>{delete st.lv;delete st.bg;delete st.lbl});
+  else if(a==='default'){const st={...(d.st||{})};delete st.txt;delete st.lock;if(d.alert)delete st.c;
+    const all=kv('hlgDrawDef')||{};all[d.type]=st;kv('hlgDrawDef',all);
+    flashHint(`New ${((TOOLS[d.type]||{}).label||d.type).replace('H-line','horizontal line')} drawings will start with this style.`)}}
+function styleChange(e){
+  const t=e.target;
+  if(t.hasAttribute('data-ccustom')){applyColour(stPop,t.value);return}
+  if(t.dataset.ind){const all=kv('hlgInd')||{};all[t.dataset.ind]={...(all[t.dataset.ind]||{}),on:t.checked};kv('hlgInd',all);indApply();return}
+  if(t.dataset.lv!=null){const r=t.dataset.lv;stSet(st=>{st.lv=st.lv||{};st.lv[r]={...(st.lv[r]||{}),on:t.checked}});return}
+  if(t.dataset.fo){const k=t.dataset.fo;stSet(st=>{if(t.checked)delete st[k];else st[k]=false});return}
+  const k=t.dataset.st;if(!k||k==='txt')return;
+  stSet(st=>{st[k]=k==='ext'?t.value:+t.value});t.blur()}
+for(const id of ['#chstyle','#chind']){const el=$(id);if(!el)continue;
+  el.addEventListener('click',styleClick);el.addEventListener('change',styleChange);
+  el.addEventListener('pointerdown',e=>e.stopPropagation());el.addEventListener('mousedown',e=>e.stopPropagation());
+  el.addEventListener('touchstart',e=>e.stopPropagation(),{passive:true})}
+$('#chstyle').addEventListener('input',e=>{const t=e.target;if(t.dataset.st!=='txt')return;
+  const v=t.value.slice(0,40);stSet(st=>{if(v)st.txt=v;else delete st.txt},'txt:'+CH.sel)});
+// indicators: show, hide or recolour (kv 'hlgInd'); the periods are the strategy's and stay fixed
+const IND_DEF={e20:{label:'EMA20',v:'--blue'},e50:{label:'EMA50',v:'--violet'},hi:{label:'Breakout level',v:'--amber'},vol:{label:'Volume'}};
+const ind=k=>({on:true,...((kv('hlgInd')||{})[k]||{})});
+const indColour=k=>ind(k).c||cssv(IND_DEF[k].v);
+function indApply(){if(!CH.chart)return;
+  for(const k of ['e20','e50','hi'])CH[k].applyOptions({visible:ind(k).on,color:indColour(k)});
+  CH.vol.applyOptions({visible:ind('vol').on});
+  const lg=$('#chlegend');if(lg)for(const k of ['e20','e50','hi'])lg.style.setProperty('--i'+k,indColour(k));
+  chartRender()}
+function renderInd(){
+  const el=$('#chind');if(!el)return;el.hidden=!indOpen;if(!indOpen){el.innerHTML='';if(stPop&&stPop.startsWith('ind:'))stPop=null;return}
+  const ae=document.activeElement;if(ae&&el.contains(ae)&&ae.tagName==='INPUT'&&ae.type==='color')return;
+  el.innerHTML=`<span class="sth">Indicators</span>`+Object.entries(IND_DEF).map(([k,o])=>`<span class="indrow"><label><input type="checkbox" data-ind="${k}"${ind(k).on?' checked':''}> ${o.label}</label>`
+      +(o.v?`<button class="sw" data-pop="ind:${k}" style="--sw:${indColour(k)}" aria-label="Colour of ${o.label}" title="Colour"></button>`:'')+`</span>`).join('')
+    +`<button data-indreset>Reset</button>`+(stPop&&stPop.startsWith('ind:')?palette(indColour(stPop.slice(4))):'')}
 
 // ---- Favorites and price alerts ---------------------------------------------------------------------
 // Favorites: markets you star (kv 'hlgFav', this device only). Their card on the Technical tab fetches live

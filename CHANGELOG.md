@@ -4,6 +4,18 @@ Dates are UTC. For the details and reasoning, see the commit messages.
 
 ## 2026-12-10
 
+- **Chart: drawing tools closer to TradingView.**
+  - **Style bar:** select a drawing and a bar floats over the chart's top-left. It sets the colour (14 swatches or any colour), width (1–4 px), solid, dashed or dotted, extend left, right or both (trend lines and fibs), a text label, lock, clone, delete, and *Set as default* (new drawings of that tool start with that style; existing ones keep theirs).
+  - **Fib levels:** each level can be turned on or off and recoloured, or all set to one colour. TradingView's extra levels are added, off by default (0.886, 1.272, 1.414, 2, 3.618, 4.236). Backgrounds and labels can each be turned off, and *Reset levels* restores them.
+  - **Keyboard:**
+    - arrows move the selected drawing a bar left or right, or a pixel up or down (Shift: 10×); with nothing selected, left and right scroll the chart;
+    - Delete removes the selection, and Esc cancels a drawing or deselects;
+    - Ctrl+Z undoes, Ctrl+Y or Ctrl+Shift+Z redoes, and Ctrl+C then Ctrl+V pastes a copy;
+    - Alt+T trend line, Alt+H horizontal line, Alt+V vertical line, Alt+F fib, Alt+Shift+R rectangle, Alt+A alert, Alt+R reset the view.
+  - **Undo and redo:** every change, including a whole drag or a run of nudges, is one step. The ↶ ↷ toolbar buttons do the same on a phone.
+  - **Locked drawings** can't be dragged or nudged; a tap still selects them.
+  - **Indicators:** a toolbar panel shows, hides and recolours EMA20, EMA50, the breakout level and volume, remembered on the device. The periods stay the strategy's.
+  - Service worker cache hlg-v53.
 - **Chart: drawings and indicators now behave across timeframes.**
   - **Fix: end points collapsing to the left edge.** A point drawn on 4h (or 1d) that falls between the bars of 1d (or 1w) was drawn at the chart's left edge there. Lightweight Charts' `logicalToCoordinate` returns 0 for any in-between bar index, so the app now does that conversion itself.
   - **Older history as you scroll left.** The chart opens on the last 500 bars and loads 1,500 older ones at a time as you near the left edge, up to the 5,000 Hyperliquid keeps. Lines drawn on 1d can now be scrolled to on 4h, 1h and 15m.
