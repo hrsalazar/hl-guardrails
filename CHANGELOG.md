@@ -2,6 +2,17 @@
 
 Dates are UTC. For the details and reasoning, see the commit messages.
 
+## 2026-12-10
+
+- **Chart: drawings and indicators now behave across timeframes.**
+  - **Fix: end points collapsing to the left edge.** A point drawn on 4h (or 1d) that falls between the bars of 1d (or 1w) was drawn at the chart's left edge there. Lightweight Charts' `logicalToCoordinate` returns 0 for any in-between bar index, so the app now does that conversion itself.
+  - **Older history as you scroll left.** The chart opens on the last 500 bars and loads 1,500 older ones at a time as you near the left edge, up to the 5,000 Hyperliquid keeps. Lines drawn on 1d can now be scrolled to on 4h, 1h and 15m.
+  - **A timeframe switch keeps your place.** The same right-edge date and as many bars across; at the latest bar, it stays there. Before, every switch jumped back to the last 120 bars.
+  - **A new coin or timeframe resets a dragged price zoom,** which used to carry over and leave the candles squashed or off screen.
+  - **EMA20 and EMA50 aren't drawn over their first 20 and 50 bars,** where they haven't settled yet. The legend and the strategy levels are unchanged.
+  - **Coming back to the chart** (another tab, or the app in the background) fetches only the new bars, keeping the history and the view.
+  - Service worker cache hlg-v52.
+
 ## 2026-12-09
 
 - **Favorites.**

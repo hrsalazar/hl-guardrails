@@ -2270,7 +2270,7 @@ const LWC_SRC='vendor/lightweight-charts-5.3.0.js',HL_INFO='https://api.hyperliq
 const TF_SEC={'15m':900,'1h':3600,'4h':14400,'1d':86400,'1w':604800};
 const LIVE_TF=new Set(['4h','1d']);   // the timeframes the strategy itself trades
 const CH={chart:null,candles:null,vol:null,e20:null,e50:null,hi:null,trig:null,prim:null,bars:[],coin:null,tf:null,
-  ws:null,poll:null,ping:null,gen:0,last:0,src:'',mode:'cursor',pending:null,hover:null,sel:null,drag:null,hlines:new Map(),tick:null};
+  ws:null,poll:null,ping:null,gen:0,last:0,src:'',btf:null,key:null,lv:null,older:null,olderDone:false,mode:'cursor',pending:null,hover:null,sel:null,drag:null,hlines:new Map(),tick:null};
 const chartPollMs=()=>+window.HLG_CHART_POLL_MS||15000;   // tests shorten these two
 const chartWsWaitMs=()=>+window.HLG_CHART_WS_WAIT_MS||12000;
 let lwcLoading=null;
@@ -2292,9 +2292,12 @@ function chartLevels(bars,now=Date.now()){
   const n=done.length-1;
   return {done,forming,e20,e50,atr,hi,trig,last:n>=0?{e20:e20[n],e50:e50[n],atr:atr[n],up:e20[n]>e50[n]}:null}}
 
-async function fetchCandles(coin,tf,n=300){
-  const now=Date.now(),r=await fetch(HL_INFO,{method:'POST',headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({type:'candleSnapshot',req:{coin,interval:tf,startTime:now-n*TF_SEC[tf]*1000,endTime:now}})});
+// Hyperliquid keeps the latest 5000 candles per interval: the chart opens on the last HIST0 and loads older
+// ones as you scroll left (HIST_STEP at a time), up to HIST_MAX
+const HIST0=500,HIST_STEP=1500,HIST_MAX=5000;
+async function fetchCandles(coin,tf,n=HIST0,end=Date.now()){
+  const r=await fetch(HL_INFO,{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({type:'candleSnapshot',req:{coin,interval:tf,startTime:end-n*TF_SEC[tf]*1000,endTime:end}})});
   if(!r.ok)throw new Error('HTTP '+r.status);
   return ((await r.json())||[]).map(k=>({t:+k.t,T:+k.T,o:+k.o,h:+k.h,l:+k.l,c:+k.c,v:+k.v}))}
 
@@ -2328,6 +2331,7 @@ function chartInit(el){
   CH.hi=CH.chart.addSeries(L.LineSeries,{...line,lineWidth:1,lineStyle:2,lineType:1});   // dashed steps
   seriesColors();
   CH.prim=new DrawPrim();CH.candles.attachPrimitive(CH.prim);
+  CH.chart.timeScale().subscribeVisibleLogicalRangeChange(r=>{if(r&&r.from<30&&CH.key===chKey())chartOlder(CH.key)});
   // taps come from pointer events: one path for mouse and touch, and a press that moved more than a few
   // pixels is the chart being panned, never a drawing point.
   let down=null;
@@ -2344,30 +2348,31 @@ const csBar=b=>({time:Math.floor(b.t/1000),open:b.o,high:b.h,low:b.l,close:b.c})
 const volBar=b=>({time:Math.floor(b.t/1000),value:b.v,color:b.c>=b.o?'rgba(47,191,91,.28)':'rgba(230,103,103,.28)'});
 function chartRender(){
   if(!CH.chart||!CH.bars.length)return;
-  const lv=chartLevels(CH.bars),ts=b=>Math.floor(b.t/1000),p=CH.bars[CH.bars.length-1].c,prec=sig(p);
+  const lv=CH.lv=chartLevels(CH.bars),ts=b=>Math.floor(b.t/1000),p=CH.bars[CH.bars.length-1].c,prec=sig(p);
   const pf={type:'price',precision:prec,minMove:+(10**-prec).toFixed(prec)};
   [CH.candles,CH.e20,CH.e50,CH.hi].forEach(s=>s.applyOptions({priceFormat:pf}));
   CH.candles.setData(CH.bars.map(csBar));CH.vol.setData(CH.bars.map(volBar));
-  CH.e20.setData(lv.done.map((b,i)=>({time:ts(b),value:lv.e20[i]})));
-  CH.e50.setData(lv.done.map((b,i)=>({time:ts(b),value:lv.e50[i]})));
+  // an EMA isn't drawn over its first n bars: it starts from the first close and hasn't settled yet
+  CH.e20.setData(lv.done.map((b,i)=>i<19?{time:ts(b)}:{time:ts(b),value:lv.e20[i]}));
+  CH.e50.setData(lv.done.map((b,i)=>i<49?{time:ts(b)}:{time:ts(b),value:lv.e50[i]}));
   CH.hi.setData([...lv.done.map((b,i)=>lv.hi[i]==null?{time:ts(b)}:{time:ts(b),value:lv.hi[i]}),
     ...(lv.forming&&lv.trig!=null?[{time:ts(CH.bars[CH.bars.length-1]),value:lv.trig}]:[])]);
   if(CH.trig){CH.candles.removePriceLine(CH.trig);CH.trig=null}
   if(lv.trig!=null)CH.trig=CH.candles.createPriceLine({price:lv.trig,color:cssv('--amber'),lineWidth:1,lineStyle:2,axisLabelVisible:true,
-    title:LIVE_TF.has(CH.tf)?'breakout':'20-bar high'});
+    title:LIVE_TF.has(CH.btf)?'breakout':'20-bar high'});
   chartLegend();CH.prim&&CH.prim.update()}
 function chartLegend(hov){
   const el=$('#chlegend'),B=CH.bars,b=hov?{o:hov.open,h:hov.high,l:hov.low,c:hov.close}:B[B.length-1];if(!el||!b)return;
-  const lv=chartLevels(B),L=lv.last,p=B[B.length-1].c,f=x=>fmt(x,sig(p));if(!L){el.innerHTML='';return}
+  const tf=CH.btf,lv=CH.lv||chartLevels(B),L=lv.last,p=B[B.length-1].c,f=x=>fmt(x,sig(p));if(!L){el.innerHTML='';return}
   const dist=lv.trig!=null?lv.trig-p:null;
-  el.innerHTML=`<span><b>${esc(CH.coin.replace('xyz:',''))}</b> ${CH.tf}${hov?' <span class="mut">(hovered)</span>':''}</span>`
+  el.innerHTML=`<span><b>${esc(CH.coin.replace('xyz:',''))}</b> ${tf}${hov?' <span class="mut">(hovered)</span>':''}</span>`
     +`<span>O ${f(b.o)} H ${f(b.h)} L ${f(b.l)} C <b>${f(b.c)}</b></span>`
     +`<span class="lg e20">EMA20 ${f(L.e20)}</span><span class="lg e50">EMA50 ${f(L.e50)}</span>`
     +`<span>${L.up?'<b class="pos">Uptrend</b> (EMA20 &gt; EMA50)':'<b>Not an uptrend</b> (EMA20 ≤ EMA50): a breakout wouldn\'t count'}</span>`
-    +(lv.trig!=null?`<span class="lg hi" id="chtrig">${LIVE_TF.has(CH.tf)?'Breakout':'Same rule, for reference'}: a ${CH.tf} close above <b>${f(lv.trig)}</b> `
+    +(lv.trig!=null?`<span class="lg hi" id="chtrig">${LIVE_TF.has(tf)?'Breakout':'Same rule, for reference'}: a ${tf} close above <b>${f(lv.trig)}</b> `
       +(dist>0?`(+${fmt(dist/p*100,2)}%, ${fmt(dist/L.atr,1)} ATR away)`:`(price is above it now; only the close counts)`)+`</span>`:'')
     +`<span>2-ATR stop if it triggered now: <b>${f(p-2*L.atr)}</b></span>`
-    +(LIVE_TF.has(CH.tf)?'':`<span class="mut" id="chref">The strategy acts on 1d and 4h closes only; on ${CH.tf} these levels are for reference, not signals.</span>`)}
+    +(LIVE_TF.has(tf)?'':`<span class="mut" id="chref">The strategy acts on 1d and 4h closes only; on ${tf} these levels are for reference, not signals.</span>`)}
 function chartStatus(){const el=$('#chlive');if(!el)return;
   if(!CH.last){el.textContent='';return}
   const s=Math.round((Date.now()-CH.last)/1000);el.textContent=`${CH.src==='live'?'● live':'polling'} · ${s<60?s+'s':Math.round(s/60)+'m'} ago`}
@@ -2399,15 +2404,52 @@ function chartStream(){
   catch(e){chartPoll(gen)}
   setTimeout(()=>{if(!got)chartPoll(gen)},chartWsWaitMs())}   // a socket that opens but stays silent
 
+const chKey=()=>CH.coin+'|'+CH.tf;
 async function chartLoad(){
-  chartStop();const coin=CH.coin,tf=CH.tf;$('#chlive').textContent='loading…';
-  try{const bars=await fetchCandles(coin,tf);if(coin!==CH.coin||tf!==CH.tf)return;
+  chartStop();const coin=CH.coin,tf=CH.tf,key=coin+'|'+tf,same=CH.key===key&&CH.bars.length>0;
+  const view=same?null:chartView();$('#chlive').textContent='loading…';
+  try{let bars=null;
+    if(same){                                    // back to the same chart: fetch only what's new, keep the history and the view
+      const lastT=CH.bars[CH.bars.length-1].t,need=Math.ceil((Date.now()-lastT)/(TF_SEC[tf]*1000))+2;
+      if(need<HIST0){const fresh=await fetchCandles(coin,tf,need);if(chKey()!==key)return;
+        bars=fresh.length?[...CH.bars.filter(b=>b.t<fresh[0].t),...fresh]:CH.bars}}
+    const full=!bars;
+    if(full){bars=await fetchCandles(coin,tf);if(chKey()!==key)return}
     if(!bars.length)throw new Error('no candles');
-    CH.bars=bars;CH.sel=null;CH.pending=null;chartRender();drawRestore();
-    const n=bars.length;CH.chart.timeScale().setVisibleLogicalRange({from:Math.max(0,n-120),to:n+6});
+    CH.bars=bars;CH.btf=tf;
+    if(full){CH.key=key;CH.olderDone=false;CH.sel=null;CH.pending=null;
+      CH.chart.priceScale('right').applyOptions({autoScale:true})}   // a price zoom from the last chart doesn't fit this one
+    chartRender();drawRestore();
+    if(full)await chartShow(view,key);
     CH.last=Date.now();CH.src='poll';chartStatus();chartStream()}
   catch(e){$('#chlive').textContent='no data';
     $('#chlegend').innerHTML=`<span class="neg">Couldn't load ${esc(coin)} ${esc(tf)}: ${esc(e.message)}</span>`}}
+// what you're looking at, so a switch of timeframe keeps it: as many bars across, and the same right edge
+// (or the latest bar, if that's where you were)
+function chartView(){
+  if(!CH.chart||!CH.bars.length)return null;const r=CH.chart.timeScale().getVisibleLogicalRange();if(!r)return null;
+  return {span:Math.max(30,Math.min(400,r.to-r.from)),live:r.to>=CH.bars.length-2,rightT:tOfLi(r.to)}}
+async function chartShow(view,key){
+  const ts=CH.chart.timeScale(),span=view?view.span:126;
+  if(view&&!view.live){let li=liOfT(view.rightT);
+    while(li!=null&&li<span&&!CH.olderDone&&await chartOlder(key))li=liOfT(view.rightT);   // fetch back far enough
+    if(chKey()!==key)return;
+    if(li!=null&&li>=0&&li<=CH.bars.length-1){const from=Math.max(0,li-span);ts.setVisibleLogicalRange({from,to:from+span});return}}
+  const n=CH.bars.length;ts.setVisibleLogicalRange({from:Math.max(0,n-span+6),to:n+6})}
+// older bars, prepended when you scroll near the left edge; the view stays where it was
+function chartOlder(key){
+  if(CH.older)return CH.older;
+  if(CH.olderDone||!CH.bars.length||CH.key!==key)return Promise.resolve(false);
+  const room=HIST_MAX-CH.bars.length;if(room<=0){CH.olderDone=true;return Promise.resolve(false)}
+  const coin=CH.coin,tf=CH.btf,first=CH.bars[0].t;
+  return CH.older=(async()=>{try{
+    const older=(await fetchCandles(coin,tf,Math.min(HIST_STEP,room),first-1)).filter(b=>b.t<first);
+    if(CH.key!==key||CH.bars[0].t!==first)return false;
+    if(!older.length){CH.olderDone=true;return false}
+    const ts=CH.chart.timeScale(),r=ts.getVisibleLogicalRange(),k=older.length;
+    CH.bars=[...older,...CH.bars];chartRender();
+    if(r)ts.setVisibleLogicalRange({from:r.from+k,to:r.to+k});
+    return true}catch(e){return false}finally{CH.older=null}})()}
 function chartPicker(d){
   const coins=chartCoins(d),saved=kv('hlgChart')||{};
   if(!CH.coin)CH.coin=coins.includes(saved.coin)?saved.coin:(coins[0]||'BTC');
@@ -2456,16 +2498,24 @@ const drawings=()=>drawStore()[CH.coin]||[];
 function drawSave(list){const s=drawStore();if(list.length)s[CH.coin]=list;else delete s[CH.coin];kv('hlgDraw',s);drawRestore();alertSyncSoon()}
 function drawRemove(id){if(CH.sel===id)CH.sel=null;drawSave(drawings().filter(d=>d.id!==id))}
 const coarse=()=>matchMedia('(pointer:coarse)').matches;
-// time <-> x through the bar index, interpolated, so anchors work across timeframes and past the last bar
-function tToX(t){
-  const B=CH.bars,n=B.length;if(!n)return null;const sec=TF_SEC[CH.tf],t0=B[0].t/1000,tn=B[n-1].t/1000;let li;
-  if(t<=t0)li=(t-t0)/sec;else if(t>=tn)li=n-1+(t-tn)/sec;
-  else{let lo=0,hi=n-1;while(hi-lo>1){const m=(lo+hi)>>1;B[m].t/1000<=t?lo=m:hi=m}li=lo+(t-B[lo].t/1000)/((B[hi].t-B[lo].t)/1000)}
-  return CH.chart.timeScale().logicalToCoordinate(li)}
-function xToT(x){
-  const li=CH.chart.timeScale().coordinateToLogical(x),B=CH.bars,n=B.length,sec=TF_SEC[CH.tf];if(li==null||!n)return null;
+// time <-> bar index (fractional, interpolated between bars, extrapolated past either end at the bars' own
+// spacing), so anchors work on every timeframe; index <-> x is linear, done here rather than by the library,
+// whose logicalToCoordinate returns 0 for any fractional index: a point drawn on 4h (or 1d), which falls
+// between the bars of 1d (or 1w), used to collapse to the chart's left edge there
+function liOfT(t){
+  const B=CH.bars,n=B.length;if(!n)return null;const sec=TF_SEC[CH.btf],t0=B[0].t/1000,tn=B[n-1].t/1000;
+  if(t<=t0)return (t-t0)/sec;if(t>=tn)return n-1+(t-tn)/sec;
+  let lo=0,hi=n-1;while(hi-lo>1){const m=(lo+hi)>>1;B[m].t/1000<=t?lo=m:hi=m}
+  return lo+(t-B[lo].t/1000)/((B[hi].t-B[lo].t)/1000)}
+function tOfLi(li){
+  const B=CH.bars,n=B.length,sec=TF_SEC[CH.btf];if(li==null||!n)return null;
   if(li<=0)return B[0].t/1000+li*sec;if(li>=n-1)return B[n-1].t/1000+(li-(n-1))*sec;
   const i=Math.floor(li);return B[i].t/1000+(li-i)*(B[i+1].t-B[i].t)/1000}
+function liAxis(){const ts=CH.chart.timeScale(),a=ts.logicalToCoordinate(0),b=ts.logicalToCoordinate(1);return a==null||b==null||a===b?null:[a,b-a]}
+const liToX=li=>{const ax=liAxis();return ax&&li!=null?ax[0]+li*ax[1]:null};
+const xToLi=x=>{const ax=liAxis();return ax?(x-ax[0])/ax[1]:null};
+// a tapped point takes the time of the nearest bar (or bar slot, past either end), as in TradingView
+const tToX=t=>liToX(liOfT(t)),xToT=x=>{const li=xToLi(x);return li==null?null:tOfLi(Math.round(li))};
 const pToY=v=>CH.candles.priceToCoordinate(v),yToP=y=>CH.candles.coordinateToPrice(y);
 // Magnet, as TradingView's: off; weak = snap to the nearest open/high/low/close of the bar under the pointer
 // when it's within a few pixels; strong = always snap to it. Past the last bar (or before the first) a point
@@ -2475,8 +2525,8 @@ CH.magnet=MAGNETS.includes(kv('hlgMagnet'))?kv('hlgMagnet'):'weak';
 function snap(x,y){
   const t=xToT(x),v=yToP(y);if(t==null||v==null)return null;
   const free={x,y,t,v};if(CH.magnet==='off'||!CH.bars.length)return free;
-  const li=CH.chart.timeScale().coordinateToLogical(x),n=CH.bars.length;if(li==null||li<-.5||li>n-.5)return free;
-  const i=Math.max(0,Math.min(n-1,Math.round(li))),b=CH.bars[i],bx=CH.chart.timeScale().logicalToCoordinate(i);
+  const li=xToLi(x),n=CH.bars.length;if(li==null||li<-.5||li>n-.5)return free;
+  const i=Math.max(0,Math.min(n-1,Math.round(li))),b=CH.bars[i],bx=liToX(i);
   let best=null;for(const [k,pr] of [['H',b.h],['L',b.l],['O',b.o],['C',b.c]]){const py=pToY(pr);
     if(py!=null&&(!best||Math.abs(py-y)<best.d))best={k,pr,py,d:Math.abs(py-y)}}
   if(!best||bx==null||(CH.magnet==='weak'&&best.d>(coarse()?28:16)))return free;
@@ -2543,7 +2593,7 @@ function drawAll(ctx,size){
   ctx.restore();
   requestAnimationFrame(placeDelBtn)}
 // "+12.34 (+1.03%) · 14 bars", as TradingView's trend-line stats
-function trendStats(d){const [a,b]=d.p,dv=b.v-a.v,prec=Math.max(2,sig(Math.abs(a.v)||1)),bars=Math.round((b.t-a.t)/TF_SEC[CH.tf]);
+function trendStats(d){const [a,b]=d.p,dv=b.v-a.v,prec=Math.max(2,sig(Math.abs(a.v)||1)),bars=Math.round((b.t-a.t)/TF_SEC[CH.btf]);
   return `${dv>=0?'+':'−'}${fmt(Math.abs(dv),prec)} (${dv>=0?'+':'−'}${fmt(Math.abs(dv/a.v*100),2)}%) · ${Math.abs(bars)} bar${Math.abs(bars)===1?'':'s'}`}
 function statsLabel(ctx,text,x,y,col){
   ctx.save();ctx.font='600 11px system-ui,sans-serif';const w=ctx.measureText(text).width+12,W=paneW();

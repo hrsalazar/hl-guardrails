@@ -29,13 +29,13 @@ class FakeHL:
     """candleSnapshot from a fixed random walk; each poll nudges the forming bar's close up by 1."""
 
     def __init__(self):
-        self.requests, self.bump = [], 0.0
+        self.requests, self.bump, self.n = [], 0.0, 400
 
     def bars(self, coin, interval, start, end):
         step, now = STEP[interval], int(time.time() * 1000)
         t_last = now - now % step                                   # the forming bar
         rng = random.Random(f"{coin}|{interval}")
-        n = 400
+        n = self.n
         px, out = 100.0 * (1 + len(coin)), []
         for i in range(n):
             t = t_last - (n - 1 - i) * step
@@ -572,3 +572,87 @@ def test_the_repo_comes_from_the_sites_own_address_when_config_js_is_stale(page,
     cases = page.evaluate("""[repoFrom('https://hrsalazar.github.io/hl-guardrails/'), repoFrom('https://hrsalazar.github.io/hl-guardrails/index.html'),
         repoFrom('https://hrsalazar.github.io/index.html'), repoFrom('http://127.0.0.1:8000/full/index.html'), repoFrom('https://evil.example/x/')]""")
     assert cases == ["hrsalazar/hl-guardrails", "hrsalazar/hl-guardrails", None, None, None]
+
+
+
+# ---------------------------------------------------------------------- switching timeframes
+def _range(page):
+    return page.evaluate("CH.chart.timeScale().getVisibleLogicalRange()")
+
+
+def _switch(page, tf):
+    page.locator(f"#chtf [data-tf='{tf}']").click()
+    expect(page.locator("#chlegend")).to_contain_text(f" {tf}")
+    page.wait_for_function("!CH.older")
+
+
+def test_a_line_drawn_on_4h_sits_between_the_bars_of_1d_and_1w(page, base_url, hl):
+    # the library's logicalToCoordinate gives 0 for an in-between index, so such end points used to collapse
+    # to the chart's left edge
+    open_chart(page, base_url)
+    _switch(page, "4h")
+    _draw(page, "trend", (0.3, 0.7), (0.7, 0.3))
+    page.evaluate("const d=drawings();d[0].p.forEach(a=>a.t+=4*3600);drawSave(d)")   # 04:00 and later: never on a 1d bar
+    for tf in ("1d", "1w"):
+        _switch(page, tf)
+        got = page.evaluate("""drawings()[0].p.map((a,k)=>{const B=CH.bars,i=B.findIndex(b=>b.t/1000>a.t),ts=CH.chart.timeScale();
+            return {x:xyOf(drawings()[0])[k][0],lo:ts.logicalToCoordinate(i-1),hi:ts.logicalToCoordinate(i)}})""")
+        for g in got:
+            assert g["lo"] < g["x"] < g["hi"], (tf, got)
+
+
+def test_scrolling_left_loads_older_bars_and_keeps_the_view(page, base_url, hl):
+    hl.n = 3000
+    open_chart(page, base_url)
+    n0 = page.evaluate("CH.bars.length")
+    assert n0 <= 502
+    page.evaluate("CH.chart.timeScale().setVisibleLogicalRange({from:2,to:90})")
+    left = page.evaluate("xToT(liToX(2))")
+    page.wait_for_function(f"CH.bars.length>{n0}")
+    page.wait_for_function("!CH.older")
+    assert page.evaluate("CH.bars.length") == n0 + 1500
+    assert abs(page.evaluate("tOfLi(CH.chart.timeScale().getVisibleLogicalRange().from)") - left) < 86400   # same place
+    assert page.evaluate("CH.lv.done.length") >= n0 + 1499                 # the levels cover the older bars too
+
+
+def test_a_timeframe_switch_keeps_the_dates_you_were_looking_at(page, base_url, hl):
+    hl.n = 3000
+    open_chart(page, base_url)
+    _switch(page, "4h")
+    r = _range(page)
+    assert r["to"] >= page.evaluate("CH.bars.length") - 1                  # at the latest bar, it stays there
+    _switch(page, "1d")
+    n = page.evaluate("CH.bars.length")
+    page.evaluate(f"CH.chart.timeScale().setVisibleLogicalRange({{from:{n - 220},to:{n - 120}}})")   # ~4 months back
+    page.wait_for_function(f"CH.chart.timeScale().getVisibleLogicalRange().to<{n - 100}")
+    right = page.evaluate("tOfLi(CH.chart.timeScale().getVisibleLogicalRange().to)")
+    _switch(page, "4h")                                                     # needs older 4h bars to get there
+    r = _range(page)
+    assert abs(page.evaluate(f"tOfLi({r['to']})") - right) < 86400
+    assert 90 <= r["to"] - r["from"] <= 110                                 # as many bars across
+
+
+def test_a_new_chart_resets_the_price_zoom_and_hides_the_ema_warm_up(page, base_url, hl):
+    open_chart(page, base_url)
+    page.evaluate("CH.chart.priceScale('right').applyOptions({autoScale:false})")    # as after dragging the axis
+    _switch(page, "4h")
+    assert page.evaluate("CH.chart.priceScale('right').options().autoScale") is True
+    got = page.evaluate("""[CH.lv.done.length,CH.e20.data().length,CH.e50.data().length,CH.e20.data()[0].time,CH.e50.data()[0].time,
+        CH.lv.done[19].t/1000,CH.lv.done[49].t/1000]""")
+    done, n20, n50, t20, t50, want20, want50 = got
+    assert (n20, n50, t20, t50) == (done - 19, done - 49, want20, want50)     # blank over the first 19 and 49 bars
+
+
+def test_coming_back_to_the_chart_keeps_its_history_and_view(page, base_url, hl):
+    hl.n = 3000
+    open_chart(page, base_url)
+    page.evaluate("CH.chart.timeScale().setVisibleLogicalRange({from:2,to:90})")
+    page.wait_for_function("CH.bars.length>1000")
+    page.wait_for_function("!CH.older")
+    first, n = page.evaluate("[CH.bars[0].t,CH.bars.length]")
+    r = _range(page)
+    page.locator('.tab[data-tab="tech"]').click()
+    page.locator('.tab[data-tab="chart"]').click()
+    page.wait_for_timeout(500)
+    assert page.evaluate("CH.bars[0].t") == first and page.evaluate("CH.bars.length") >= n
+    assert abs(_range(page)["from"] - r["from"]) < 1
